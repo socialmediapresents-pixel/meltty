@@ -1,0 +1,42 @@
+@import "tailwindcss";
+@import "@fontsource/cormorant-garamond/latin-600.css";
+
+@theme {
+  --color-ink: #2a2233;
+  --color-ink-soft: #675d73;
+  --color-line: #ece7f0;
+  --color-mist: #faf8fc;
+  --color-rose: #d92f7a;
+  --color-violet: #7c3aed;
+  --color-blush: #fdf0f6;
+  --color-lilac: #f4effe;
+  --font-sans: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Noto Sans CJK JP", "Yu Gothic UI", "Meiryo", sans-serif;
+  --font-brand: "Cormorant Garamond", "Hiragino Mincho ProN", serif;
+  --shadow-card: 0 1px 2px rgb(42 34 51 / 0.06), 0 14px 34px -14px rgb(92 45 130 / 0.28);
+}
+
+@layer base {
+  html { color-scheme: light; -webkit-tap-highlight-color: transparent; }
+  body { @apply bg-mist text-ink antialiased; line-break: strict; overflow-wrap: anywhere; overscroll-behavior: none; }
+  h1, h2, h3 { text-wrap: balance; word-break: auto-phrase; }
+  button, a, [role="button"] { touch-action: manipulation; }
+  button:not(:disabled) { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--color-violet); outline-offset: 2px; }
+  dialog { max-width: none; max-height: none; }
+}
+
+@utility brand-gradient {
+  background-image: linear-gradient(105deg, var(--color-rose), var(--color-violet));
+}
+
+@utility field {
+  @apply h-12 w-full rounded-xl border border-line bg-white px-4 text-base text-ink placeholder:text-ink-soft/60;
+  &:focus { border-color: var(--color-violet); outline: 2px solid var(--color-lilac); outline-offset: 0; }
+}
+
+@keyframes sheet-up { from { transform: translateY(24px); opacity: 0; } }
+@keyframes pop-in { from { transform: scale(0.92); opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+}
