@@ -68,6 +68,8 @@ export interface Message {
   senderId: string;
   body: string;
   at: string;
+  /** 通話の履歴だけが持つ。通話できた秒数で、つながらなければ null */
+  callSeconds?: number | null;
 }
 
 export interface MatchSummary {

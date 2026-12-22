@@ -126,6 +126,20 @@ describe("さがす・マッチング", () => {
     await expect(repo.sendMessage("match-f", "a")).rejects.toThrow("利用できません");
   });
 
+  it("マッチング中の相手とだけ通話でき、履歴が残る", async () => {
+    await login("demo-male");
+    expect(await repo.placeCall("match-m")).toEqual({ answered: true });
+    await repo.recordCall("match-m", 65.8);
+    await repo.recordCall("match-m", null);
+    const messages = (await repo.getMatch("match-m"))!.messages;
+    expect(messages.slice(-2)).toMatchObject([{ body: "音声通話 1:05", callSeconds: 65 }, { callSeconds: null }]);
+
+    await expect(repo.placeCall("match-f")).rejects.toThrow("利用できません");
+    await expect(repo.recordCall("match-f", 1)).rejects.toThrow("利用できません");
+    await repo.block("seed-12");
+    await expect(repo.placeCall("match-m")).rejects.toThrow("利用できません");
+  });
+
   it("架空会員は自動で返信する", async () => {
     vi.useFakeTimers();
     try {

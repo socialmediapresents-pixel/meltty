@@ -66,6 +66,10 @@ export interface KoiroRepository {
   getMatch(matchId: string): Promise<MatchDetail | null>;
   sendMessage(matchId: string, body: string): Promise<void>;
   markRead(matchId: string): Promise<void>;
+  /** 相手を呼び出し、出たか、応答がないまま終わったかが決まると返る */
+  placeCall(matchId: string): Promise<{ answered: boolean }>;
+  /** 通話の履歴をチャットに残す。つながらなかったときは null */
+  recordCall(matchId: string, seconds: number | null): Promise<void>;
 
   report(targetId: string, reason: ReportReason, detail: string): Promise<void>;
   block(targetId: string): Promise<void>;

@@ -3,7 +3,7 @@ import {
   DEMO_EMAIL_DOMAIN, DEMO_PASSWORD, INTERESTS, MAX_BIO, MAX_FILTER_AGE, MAX_INTERESTS, MAX_MESSAGE,
   MAX_NICKNAME, MAX_PHOTOS, MIN_AGE, PREFECTURES, SWIPES_PER_AD, prefecturesOf,
 } from "../constants";
-import { ageOn, dateKey, isDateKey } from "../date";
+import { ageOn, dateKey, formatDuration, isDateKey } from "../date";
 import { hash } from "../hash";
 import { createSeedAds, createSeedStats } from "../seed/ads";
 import { createSeedMembers, hasAiPhoto, type SeedMember } from "../seed/members";
@@ -437,6 +437,25 @@ export class LocalRepository implements KoiroRepository {
     this.write((next) => {
       const target = next.matches.find((m) => m.id === matchId);
       if (target) target.lastReadAt[me.id] = latest;
+    });
+  }
+
+  /** 試作品では音声を送らない。架空会員は必ず出て、それ以外の相手は応答なしになる */
+  async placeCall(matchId: string) {
+    const db = this.read();
+    const me = this.memberOf(db);
+    const answered = this.seedById.has(partnerId(this.openMatch(db, me, matchId), me.id));
+    await new Promise((resolve) => setTimeout(resolve, this.replyDelayMs * (answered ? 2 : 5)));
+    return { answered };
+  }
+
+  async recordCall(matchId: string, seconds: number | null) {
+    const callSeconds = seconds === null ? null : Math.max(0, Math.floor(seconds));
+    this.write((db) => {
+      const me = this.memberOf(db);
+      this.openMatch(db, me, matchId);
+      const body = callSeconds === null ? "音声通話（つながりませんでした）" : `音声通話 ${formatDuration(callSeconds)}`;
+      db.messages.push({ id: newId(), matchId, senderId: me.id, body, at: this.now().toISOString(), callSeconds });
     });
   }
 

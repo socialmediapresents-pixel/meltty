@@ -104,6 +104,25 @@ test("マッチングしたらチャットでき、返信が届く。ブロッ�
   await expect(page.getByRole("button", { name: "解除" })).toHaveCount(1);
 });
 
+test("チャットから電話をかけ、終えると履歴が残る", async ({ page }) => {
+  await login(page, "男性会員");
+  await page.goto("/chat/match-m");
+  await page.getByRole("button", { name: "電話をかける" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "電話をかける" }).click();
+  await expect(page.getByText("呼び出し中…")).toBeVisible();
+  await expect(page.getByRole("timer")).toHaveText("0:01", { timeout: 8000 });
+  await page.getByRole("button", { name: "ミュート" }).click();
+  await expect(page.getByRole("button", { name: "ミュート" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "通話を終了" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByText(/^音声通話 0:0\d$/)).toBeVisible();
+
+  await page.getByRole("button", { name: "電話をかける" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "電話をかける" }).click();
+  await page.getByRole("button", { name: "通話を終了" }).click();
+  await expect(page.getByText("音声通話（つながりませんでした）")).toBeVisible();
+});
+
 test("10人ごとにスワイプ広告が1枚出て、表示とクリックが管理画面に載る", async ({ page }) => {
   await login(page, "男性会員");
   await page.getByRole("button", { name: /全国/ }).click();

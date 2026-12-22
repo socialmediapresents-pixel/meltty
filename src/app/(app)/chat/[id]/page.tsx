@@ -1,9 +1,10 @@
 "use client";
 
-import { ChevronLeft, Ellipsis, SendHorizontal } from "lucide-react";
+import { ChevronLeft, Ellipsis, Phone, PhoneMissed, SendHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { CallConfirm, CallScreen } from "@/components/call";
 import { Photo } from "@/components/photo";
 import { ProfileDetail } from "@/components/profile-view";
 import { SafetySheet } from "@/components/safety";
@@ -20,7 +21,7 @@ export default function ChatPage() {
   const { data: detail } = useQuery((repo) => repo.getMatch(id), id);
   const [text, setText] = useState("");
   const [error, setError] = useState("");
-  const [sheet, setSheet] = useState<"profile" | "safety" | null>(null);
+  const [sheet, setSheet] = useState<"profile" | "safety" | "call" | "calling" | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
   const messageCount = detail?.messages.length;
 
@@ -56,6 +57,7 @@ export default function ChatPage() {
           <span className="size-9 shrink-0 overflow-hidden rounded-full"><Photo src={partner.photos[0]} /></span>
           <h1 className="truncate font-bold">{partner.nickname}<span className="ml-2 text-sm font-normal text-ink-soft">{partner.age}歳・{partner.prefecture}</span></h1>
         </button>
+        <button type="button" onClick={() => setSheet("call")} aria-label="電話をかける" className="grid size-11 place-items-center text-violet"><Phone className="size-5" /></button>
         <button type="button" onClick={() => setSheet("safety")} aria-label="通報・ブロック" className="grid size-11 place-items-center"><Ellipsis /></button>
       </header>
       <div className="flex-1 overflow-y-auto bg-mist px-4 py-4">
@@ -65,7 +67,7 @@ export default function ChatPage() {
             const mine = m.senderId !== partner.id;
             return (
               <li key={m.id} className={`flex items-end gap-2 ${mine ? "flex-row-reverse" : ""}`}>
-                <p className={`max-w-[76%] rounded-2xl px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap ${mine ? "brand-gradient rounded-br-md text-white" : "rounded-bl-md bg-white"}`}>{m.body}</p>
+                <p className={`max-w-[76%] rounded-2xl px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap ${mine ? "brand-gradient rounded-br-md text-white" : "rounded-bl-md bg-white"}`}>{m.callSeconds !== undefined && (m.callSeconds === null ? <PhoneMissed aria-hidden className="mr-2 inline size-4" /> : <Phone aria-hidden className="mr-2 inline size-4" />)}{m.body}</p>
                 <time className="shrink-0 text-[10px] text-ink-soft">{formatTime(m.at)}</time>
               </li>
             );
@@ -81,6 +83,8 @@ export default function ChatPage() {
         </div>
       </form>
       {sheet === "profile" && <Sheet title={`${partner.nickname}さん（${partner.age}歳）`} onClose={() => setSheet(null)}><ProfileDetail profile={partner} /></Sheet>}
+      {sheet === "call" && <CallConfirm partner={partner} onCall={() => setSheet("calling")} onClose={() => setSheet(null)} />}
+      {sheet === "calling" && <CallScreen matchId={id} partner={partner} onEnd={() => setSheet(null)} />}
       {sheet === "safety" && <SafetySheet profile={partner} onClose={() => setSheet(null)} onBlocked={() => router.replace("/matches")} />}
     </>
   );
