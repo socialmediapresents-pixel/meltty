@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Meetly",
-    short_name: "Meetly",
+    name: "Koiro",
+    short_name: "Koiro",
     description: "男女とも完全無料のマッチングアプリ（試作品）",
     lang: "ja",
     start_url: "/",

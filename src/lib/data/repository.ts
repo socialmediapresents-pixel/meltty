@@ -44,7 +44,7 @@ export interface AdminOverview {
  * 画面とデータ保存先の境界。画面はこのインターフェースだけを使う。
  * 試作品は LocalRepository（ブラウザ内保存）。将来は同じ形の Supabase 版に差し替える。
  */
-export interface MeetlyRepository {
+export interface KoiroRepository {
   /** データが変わったら呼ばれる。戻り値で購読を解除する */
   subscribe(listener: () => void): () => void;
 

@@ -17,8 +17,8 @@ export function createSeedAds(now: Date): Ad[] {
     { ...swipe, id: "ad-4", sponsor: "そよかぜトラベル", title: "日帰りで行く、海の見える町", body: "朝に出て、夕日を見て帰る。ふたりにちょうどいい距離の旅を集めました。", cta: "プランを見る", icon: "plane" },
     { ...swipe, id: "ad-5", sponsor: "アトリエ・ノノ", title: "初デートの服、一緒に選びます", body: "スタイリストがオンラインで30分相談にのります。", cta: "相談してみる", icon: "shirt" },
     { ...swipe, id: "ad-6", sponsor: "ビストロ・ミナモ", title: "記念日じゃなくても、いいディナー", body: "旬の野菜を使った全6品のコース。カウンター席もあります。", cta: "メニューを見る", icon: "utensils" },
-    { ...sponsor, id: "ad-7", monthlyFee: 20000, sponsor: "ジュエリー澄", title: "ふたりの時間に、長く寄り添うものを", body: "Meetly スポンサー企業", cta: "ブランドを見る", icon: "gem" },
-    { ...sponsor, id: "ad-8", monthlyFee: 15000, sponsor: "サロン・ド・ユイ", title: "会う前の日に、30分のヘアケア", body: "Meetly スポンサー企業", cta: "サロンを見る", icon: "sparkles" },
+    { ...sponsor, id: "ad-7", monthlyFee: 20000, sponsor: "ジュエリー澄", title: "ふたりの時間に、長く寄り添うものを", body: "Koiro スポンサー企業", cta: "ブランドを見る", icon: "gem" },
+    { ...sponsor, id: "ad-8", monthlyFee: 15000, sponsor: "サロン・ド・ユイ", title: "会う前の日に、30分のヘアケア", body: "Koiro スポンサー企業", cta: "サロンを見る", icon: "sparkles" },
   ];
 }
 

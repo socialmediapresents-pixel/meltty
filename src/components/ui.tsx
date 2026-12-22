@@ -2,7 +2,7 @@ import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 
 export function Wordmark({ className = "text-3xl" }: { className?: string }) {
-  return <span className={`brand-gradient bg-clip-text pr-0.5 font-brand leading-none font-semibold text-transparent ${className}`}>Meetly</span>;
+  return <span className={`brand-gradient bg-clip-text pr-0.5 font-brand leading-none font-semibold text-transparent ${className}`}>Koiro</span>;
 }
 
 const VARIANTS = {

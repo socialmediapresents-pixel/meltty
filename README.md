@@ -1,4 +1,4 @@
-# Meetly（試作品）
+# Koiro（試作品）
 
 男女とも完全無料、広告収入で運営するマッチング Web アプリの試作品です。iPhone と Android のブラウザで使う前提で作っています。
 
@@ -62,7 +62,7 @@ supabase/migrations/     将来の Supabase 用データベース定義
 tests/  e2e/             単体テストとブラウザ操作テスト
 ```
 
-画面は `MeetlyRepository` だけを呼びます。Supabase 版を同じ形で作り、`src/lib/data/index.ts` で切り替えれば、画面はほぼそのまま使えます。
+画面は `KoiroRepository` だけを呼びます。Supabase 版を同じ形で作り、`src/lib/data/index.ts` で切り替えれば、画面はほぼそのまま使えます。
 
 ## 一般公開を防ぐしくみ
 

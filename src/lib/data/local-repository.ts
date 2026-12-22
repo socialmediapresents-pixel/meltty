@@ -11,9 +11,9 @@ import type {
   Account, Ad, AdDailyStat, AdInput, AdPlacement, Block, DiscoverFilters, Match, MatchDetail, MatchSummary,
   MemberRow, MemberStatus, Message, ProfileInput, PublicProfile, Report, ReportReason, ReportView, Swipe, SwipeKind,
 } from "../types";
-import { AppError, type AdminOverview, type Deck, type MeetlyRepository, type MemberQuery, type SignUpInput } from "./repository";
+import { AppError, type AdminOverview, type Deck, type KoiroRepository, type MemberQuery, type SignUpInput } from "./repository";
 
-export const STORAGE_KEY = "meetly-demo-v1";
+export const STORAGE_KEY = "koiro-demo-v1";
 const DECK_SIZE = 5;
 const PAGE_SIZE = 20;
 /** 架空会員がいいねを返してくれる割合（%） */
@@ -103,7 +103,7 @@ function createDb(now: Date): Db {
   };
 }
 
-export class LocalRepository implements MeetlyRepository {
+export class LocalRepository implements KoiroRepository {
   private readonly storage: LocalRepositoryOptions["storage"];
   private readonly now: () => Date;
   private readonly seeds: SeedMember[];

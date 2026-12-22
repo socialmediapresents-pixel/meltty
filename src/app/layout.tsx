@@ -2,10 +2,10 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "Meetly", template: "%s | Meetly" },
-  description: "男女とも完全無料のマッチングアプリ Meetly（非公開の試作品）",
+  title: { default: "Koiro", template: "%s | Koiro" },
+  description: "男女とも完全無料のマッチングアプリ Koiro（非公開の試作品）",
   robots: { index: false, follow: false },
-  appleWebApp: { capable: true, title: "Meetly", statusBarStyle: "default" },
+  appleWebApp: { capable: true, title: "Koiro", statusBarStyle: "default" },
   formatDetection: { telephone: false },
 };
 

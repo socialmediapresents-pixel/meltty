@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { getRepository, type MeetlyRepository } from "./data";
+import { getRepository, type KoiroRepository } from "./data";
 
 export interface QueryState<T> {
   data: T | undefined;
@@ -9,7 +9,7 @@ export interface QueryState<T> {
 }
 
 /** データを読み、変更があれば自動で読み直す。key が変わったときも読み直す。 */
-export function useQuery<T>(fetcher: (repo: MeetlyRepository) => Promise<T>, key = ""): QueryState<T> {
+export function useQuery<T>(fetcher: (repo: KoiroRepository) => Promise<T>, key = ""): QueryState<T> {
   const [state, setState] = useState<QueryState<T> & { key: string }>({ data: undefined, error: undefined, key });
   useEffect(() => {
     let latest = 0;

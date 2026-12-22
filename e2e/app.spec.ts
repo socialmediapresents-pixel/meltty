@@ -24,7 +24,7 @@ async function touchSwipe(page: Page, dx: number) {
 
 const swipesOf = (page: Page) =>
   page.evaluate(() => {
-    const db = JSON.parse(localStorage.getItem("meetly-demo-v1")!);
+    const db = JSON.parse(localStorage.getItem("koiro-demo-v1")!);
     return (db.swipes as { fromId: string; kind: string }[]).map((s) => s.kind);
   });
 
@@ -119,14 +119,14 @@ test("10人ごとにスワイプ広告が1枚出て、表示とクリックが�
   await expect(ad).toBeVisible();
   const today = () =>
     page.evaluate(() => {
-      const db = JSON.parse(localStorage.getItem("meetly-demo-v1")!);
+      const db = JSON.parse(localStorage.getItem("koiro-demo-v1")!);
       return (db.adStats as { adId: string; date: string; impressions: number; clicks: number }[]).filter((s) => s.adId === "ad-4").at(-1)!;
     });
   await expect.poll(async () => (await today()).impressions).toBe(1);
   await ad.getByRole("link").click();
   await expect(page.getByText("架空の企業によるダミー広告です")).toBeVisible();
   expect((await today()).clicks).toBe(1);
-  await page.getByRole("button", { name: "Meetlyに戻る" }).click();
+  await page.getByRole("button", { name: "Koiroに戻る" }).click();
   await page.getByRole("button", { name: "広告を閉じて次の人へ" }).click();
   await expect(cardName(page)).toBeVisible();
 });

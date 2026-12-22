@@ -25,7 +25,7 @@ export default function AdPage() {
               </div>
             </>
           ) : <p className="p-6">この広告は掲載を終了しました。</p>}
-          <div className="mt-auto p-6"><Button variant="secondary" className="w-full" onClick={() => router.back()}>Meetlyに戻る</Button></div>
+          <div className="mt-auto p-6"><Button variant="secondary" className="w-full" onClick={() => router.back()}>Koiroに戻る</Button></div>
         </main>
       )}
     </Screen>

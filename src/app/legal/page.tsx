@@ -17,7 +17,7 @@ export default function LegalPage() {
   return (
     <Screen>
       <main className="flex-1 overflow-y-auto px-6 py-8">
-        <Link href="/" aria-label="Meetly トップへ"><Wordmark /></Link>
+        <Link href="/" aria-label="Koiro トップへ"><Wordmark /></Link>
         <h1 className="mt-6 text-xl font-bold">利用規約・プライバシーポリシー（下書き）</h1>
         <p className="mt-2 text-sm leading-relaxed text-ink-soft">画面の動きを確かめるための仮の文章です。公開前に、弁護士など専門家の確認を受けて差し替えてください。</p>
         {SECTIONS.map(([title, body]) => <section key={title} className="mt-6"><h2 className="font-bold">{title}</h2><p className="mt-1.5 text-sm leading-relaxed">{body}</p></section>)}

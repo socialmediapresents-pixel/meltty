@@ -1,10 +1,10 @@
 import { LocalRepository, STORAGE_KEY } from "./local-repository";
-import type { MeetlyRepository } from "./repository";
+import type { KoiroRepository } from "./repository";
 
-let instance: MeetlyRepository | null = null;
+let instance: KoiroRepository | null = null;
 
 /** 画面から使う唯一の入口。Supabase 版を作ったらここで切り替える。 */
-export function getRepository(): MeetlyRepository {
+export function getRepository(): KoiroRepository {
   if (instance) return instance;
   const source = process.env.NEXT_PUBLIC_DATA_SOURCE || "demo";
   if (source !== "demo") {
