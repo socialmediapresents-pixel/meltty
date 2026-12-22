@@ -9,8 +9,8 @@ import { getRepository } from "@/lib/data";
 import { errorMessage } from "@/lib/use-query";
 
 const DEMO_ACCOUNTS = [
-  { label: "男性会員", email: "demo-male@example.com" },
-  { label: "女性会員", email: "demo-female@example.com" },
+  { label: "会員A", email: "demo-a@example.com" },
+  { label: "会員B", email: "demo-b@example.com" },
   { label: "管理者", email: "admin@example.com" },
 ];
 

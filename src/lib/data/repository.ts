@@ -1,7 +1,8 @@
 import type { AdPerformance, RevenueReport } from "../ads";
+import type { TopicId } from "../constants";
 import type {
-  Account, Ad, AdInput, AdPlacement, DiscoverFilters, Gender, Match, MatchDetail, MatchSummary,
-  MemberRow, MemberStatus, ProfileInput, PublicProfile, ReportReason, ReportView, SwipeKind,
+  Account, Ad, AdInput, AdPlacement, MemberRow, MemberStatus, ProfileInput, PublicProfile,
+  ReportReason, ReportView, Talk, TalkDetail, TalkSummary,
 } from "../types";
 
 /** 画面にそのまま表示できる日本語メッセージを持つエラー */
@@ -11,17 +12,12 @@ export interface SignUpInput {
   email: string;
   password: string;
   nickname: string;
-  gender: Gender;
 }
 
-export interface Deck {
-  /** これまでにスワイプした人数。広告カードの識別に使う */
-  swipeCount: number;
-  profiles: PublicProfile[];
-  /** 表示すべきスワイプ広告。いまはプロフィールの番なら null */
+export interface StartedTalk {
+  talk: Talk;
+  /** トークへ進む前に見せる広告。出さない回は null */
   ad: Ad | null;
-  /** 次のプロフィールの直後に広告が入る場合の先読み用 */
-  upcomingAd: Ad | null;
 }
 
 export interface MemberQuery {
@@ -34,7 +30,7 @@ export interface AdminOverview {
   members: number;
   activeMembers: number;
   newThisMonth: number;
-  matches: number;
+  talks: number;
   openReports: number;
   revenue: RevenueReport;
   monthlyTotals: { month: string; impressions: number; clicks: number; performance: number; sponsor: number; total: number }[];
@@ -56,20 +52,14 @@ export interface KoiroRepository {
   saveProfile(input: ProfileInput): Promise<void>;
   withdraw(): Promise<void>;
 
-  getDeck(): Promise<Deck>;
-  saveFilters(filters: DiscoverFilters): Promise<void>;
-  swipe(targetId: string, kind: SwipeKind): Promise<{ match: Match | null }>;
-  finishSwipeAd(): Promise<void>;
-  resetSkips(): Promise<void>;
-
-  listMatches(): Promise<MatchSummary[]>;
-  getMatch(matchId: string): Promise<MatchDetail | null>;
-  sendMessage(matchId: string, body: string): Promise<void>;
-  markRead(matchId: string): Promise<void>;
-  /** 相手を呼び出し、出たか、応答がないまま終わったかが決まると返る */
-  placeCall(matchId: string): Promise<{ answered: boolean }>;
-  /** 通話の履歴をチャットに残す。つながらなかったときは null */
-  recordCall(matchId: string, seconds: number | null): Promise<void>;
+  /** 話題だけを選び、相手はアプリが決める。会員が相手を探したり選んだりする手段は用意しない */
+  startTalk(topic: TopicId): Promise<StartedTalk>;
+  endTalk(talkId: string): Promise<void>;
+  listTalks(): Promise<TalkSummary[]>;
+  getTalk(talkId: string): Promise<TalkDetail | null>;
+  /** 連絡先らしい内容は送らずにエラーにする */
+  sendMessage(talkId: string, body: string): Promise<void>;
+  markRead(talkId: string): Promise<void>;
 
   report(targetId: string, reason: ReportReason, detail: string): Promise<void>;
   block(targetId: string): Promise<void>;

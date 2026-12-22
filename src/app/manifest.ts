@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Koiro",
     short_name: "Koiro",
-    description: "男女とも完全無料のマッチングアプリ（試作品）",
+    description: "話題を選んで1対1で話せる、無料のおしゃべりアプリ（試作品）",
     lang: "ja",
     start_url: "/",
     display: "standalone",

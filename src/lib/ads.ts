@@ -1,10 +1,10 @@
-import { MONTHLY_REVENUE_GOAL, SWIPES_PER_AD } from "./constants";
+import { MONTHLY_REVENUE_GOAL, TALKS_PER_AD } from "./constants";
 import { dateKey, daysInMonth, monthDays } from "./date";
 import type { Ad, AdDailyStat } from "./types";
 
-/** プロフィールを10人見るごとに1枚。見終えた回は二度出さない。 */
-export function isSwipeAdDue(swipeCount: number, adShownAtCount: number): boolean {
-  return swipeCount > 0 && swipeCount % SWIPES_PER_AD === 0 && adShownAtCount !== swipeCount;
+/** トークを3回始めるごとに1枚 */
+export function isTalkAdDue(talkCount: number): boolean {
+  return talkCount > 0 && talkCount % TALKS_PER_AD === 0;
 }
 
 export function isAdRunning(ad: Ad, today: string): boolean {

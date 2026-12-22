@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, Flag } from "lucide-react";
+import { Ban, DoorOpen, Flag } from "lucide-react";
 import { useState } from "react";
 import { getRepository } from "@/lib/data";
 import { REPORT_REASONS, type PublicProfile, type ReportReason } from "@/lib/types";
@@ -8,9 +8,9 @@ import { errorMessage } from "@/lib/use-query";
 import { Sheet } from "./sheet";
 import { Button, ErrorText } from "./ui";
 
-/** 通報とブロック。プロフィール詳細とチャットの両方から開く */
-export function SafetySheet({ profile, onClose, onBlocked }: { profile: PublicProfile; onClose: () => void; onBlocked: () => void }) {
-  const [step, setStep] = useState<"menu" | "report" | "reported" | "block">("menu");
+/** トークの終了、通報、ブロック */
+export function SafetySheet({ profile, talkId, onClose, onLeft }: { profile: PublicProfile; talkId: string; onClose: () => void; onLeft: () => void }) {
+  const [step, setStep] = useState<"menu" | "end" | "report" | "reported" | "block">("menu");
   const [reason, setReason] = useState<ReportReason | "">("");
   const [detail, setDetail] = useState("");
   const [error, setError] = useState("");
@@ -25,17 +25,26 @@ export function SafetySheet({ profile, onClose, onBlocked }: { profile: PublicPr
       setError(errorMessage(e));
     }
   };
-  const block = () => run(() => getRepository().block(profile.id), onBlocked);
-  const titles = { menu: `${name}について`, report: `${name}を通報`, reported: "通報を受け付けました", block: `${name}をブロック` };
+  const block = () => run(() => getRepository().block(profile.id), onLeft);
+  const end = () => run(() => getRepository().endTalk(talkId), onLeft);
+  const titles = { menu: `${name}について`, end: "トークを終えますか？", report: `${name}を通報`, reported: "通報を受け付けました", block: `${name}をブロック` };
 
   return (
     <Sheet title={titles[step]} onClose={onClose}>
       <div className="space-y-4">
         {step === "menu" && (
           <div className="divide-y divide-line">
+            <button type="button" onClick={() => setStep("end")} className="flex min-h-16 w-full items-center gap-4 text-left"><DoorOpen className="size-5 text-ink-soft" /><span><b className="block text-[15px]">トークを終える</b><span className="text-xs text-ink-soft">お互いにこのトークを開けなくなります</span></span></button>
             <button type="button" onClick={() => setStep("report")} className="flex min-h-16 w-full items-center gap-4 text-left"><Flag className="size-5 text-ink-soft" /><span><b className="block text-[15px]">通報する</b><span className="text-xs text-ink-soft">運営が内容を確認します。相手には知らされません</span></span></button>
-            <button type="button" onClick={() => setStep("block")} className="flex min-h-16 w-full items-center gap-4 text-left"><Ban className="size-5 text-ink-soft" /><span><b className="block text-[15px]">ブロックする</b><span className="text-xs text-ink-soft">お互いに表示されなくなり、チャットも終了します</span></span></button>
+            <button type="button" onClick={() => setStep("block")} className="flex min-h-16 w-full items-center gap-4 text-left"><Ban className="size-5 text-ink-soft" /><span><b className="block text-[15px]">ブロックする</b><span className="text-xs text-ink-soft">トークを終え、二度とつながらないようにします</span></span></button>
           </div>
+        )}
+        {step === "end" && (
+          <>
+            <p className="text-sm leading-relaxed">このトークは、お互いに開けなくなります。同じ人とは、もう一度つながることはありません。</p>
+            <Button onClick={end} className="w-full">トークを終える</Button>
+            <Button variant="secondary" onClick={() => setStep("menu")} className="w-full">やめる</Button>
+          </>
         )}
         {step === "report" && (
           <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (reason) void run(() => getRepository().report(profile.id, reason, detail), () => setStep("reported")); }}>
@@ -58,7 +67,7 @@ export function SafetySheet({ profile, onClose, onBlocked }: { profile: PublicPr
         )}
         {step === "block" && (
           <>
-            <p className="text-sm leading-relaxed">お互いのプロフィールが表示されなくなり、マッチングしている場合はチャットも終了します。ブロックはマイページから解除できます。</p>
+            <p className="text-sm leading-relaxed">このトークを終え、今後つながらないようにします。ブロックはマイページから解除できます。</p>
             <Button variant="danger" onClick={block} className="w-full">ブロックする</Button>
             <Button variant="secondary" onClick={() => setStep("menu")} className="w-full">やめる</Button>
           </>

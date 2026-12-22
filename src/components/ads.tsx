@@ -22,11 +22,11 @@ export function AdArt({ icon, className = "", iconClass = "size-6" }: { icon: Ad
 const VIEW_MS = 1000;
 
 /** 半分以上が1秒以上見えたら「表示1回」と数える */
-function useImpression(adId: string | undefined, enabled = true) {
+function useImpression(adId: string | undefined) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const element = ref.current;
-    if (!element || !adId || !enabled) return;
+    if (!element || !adId) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const observer = new IntersectionObserver(([entry]) => {
       clearTimeout(timer);
@@ -41,7 +41,7 @@ function useImpression(adId: string | undefined, enabled = true) {
       clearTimeout(timer);
       observer.disconnect();
     };
-  }, [adId, enabled]);
+  }, [adId]);
   return ref;
 }
 
@@ -94,17 +94,17 @@ export function SponsorAd({ slot }: { slot: number }) {
   );
 }
 
-/** プロフィール10人ごとに挟まるカード型広告 */
-export function SwipeAdContent({ ad, visible }: { ad: Ad; visible: boolean }) {
-  const ref = useImpression(ad.id, visible);
+/** トークを3回始めるごとに、トークの前に出す広告 */
+export function TalkAdContent({ ad }: { ad: Ad }) {
+  const ref = useImpression(ad.id);
   return (
-    <div ref={ref} data-testid="swipe-ad" className="flex h-full flex-col bg-white">
-      <AdArt icon={ad.icon} className="min-h-0 w-full flex-1" iconClass="size-28" />
-      <div className="p-5">
+    <div ref={ref} data-testid="talk-ad" className="overflow-hidden rounded-2xl border border-line">
+      <AdArt icon={ad.icon} className="h-36 w-full" iconClass="size-16" />
+      <div className="p-4">
         <p className="flex items-center gap-2 text-xs text-ink-soft"><AdLabel />{ad.sponsor}</p>
-        <h2 className="mt-2 text-xl leading-snug font-bold">{ad.title}</h2>
-        <p className="mt-2 text-sm leading-relaxed text-ink-soft">{ad.body}</p>
-        <Link href={`/ad/${ad.id}`} onClick={() => recordClick(ad)} onPointerDown={(e) => e.stopPropagation()} tabIndex={visible ? 0 : -1} className={buttonClass("secondary", "mt-4 w-full")}>{ad.cta}</Link>
+        <h3 className="mt-2 text-lg leading-snug font-bold">{ad.title}</h3>
+        <p className="mt-1 text-sm leading-relaxed text-ink-soft">{ad.body}</p>
+        <Link href={`/ad/${ad.id}`} onClick={() => recordClick(ad)} className={buttonClass("secondary", "mt-3 w-full")}>{ad.cta}</Link>
       </div>
     </div>
   );

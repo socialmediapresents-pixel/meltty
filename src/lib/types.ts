@@ -1,34 +1,22 @@
-export type Gender = "female" | "male";
-export type MemberStatus = "active" | "suspended";
-export type SwipeKind = "like" | "skip";
+import type { AvatarId, TopicId } from "./constants";
 
-/** 他の会員に見せてよい情報だけ。生年月日やメールアドレスは含めない。 */
+export type MemberStatus = "active" | "suspended";
+
+/** 他の会員に見せてよい情報だけ。性別・年齢・地域・顔写真は聞かないか、見せない。 */
 export interface PublicProfile {
   id: string;
   nickname: string;
-  gender: Gender;
-  age: number;
-  prefecture: string;
-  job: string;
+  avatar: AvatarId;
   bio: string;
-  interests: string[];
-  photos: string[];
+  topics: TopicId[];
 }
 
 export interface ProfileInput {
   nickname: string;
-  prefecture: string;
-  job: string;
+  /** 未登録の間は null */
+  avatar: AvatarId | null;
   bio: string;
-  interests: string[];
-  photos: string[];
-}
-
-export interface DiscoverFilters {
-  /** ""=全国 / "region:関東"=地方 / "東京都"=都道府県 */
-  area: string;
-  minAge: number;
-  maxAge: number;
+  topics: TopicId[];
 }
 
 export interface Account extends ProfileInput {
@@ -36,58 +24,49 @@ export interface Account extends ProfileInput {
   email: string;
   role: "member" | "admin";
   status: MemberStatus;
-  gender: Gender;
+  /** 年齢確認だけに使い、ほかの会員には見せない */
   birthdate: string | null;
   ageVerifiedAt: string | null;
   createdAt: string;
-  filters: DiscoverFilters;
-  swipeCount: number;
-  /** 最後にスワイプ広告を見終えたときの swipeCount */
-  adShownAtCount: number;
+  /** これまでに始めたトークの数。広告を出す間隔に使う */
+  talkCount: number;
 }
 
-export interface Swipe {
-  fromId: string;
-  toId: string;
-  kind: SwipeKind;
-  at: string;
-}
-
-export interface Match {
+export interface Talk {
   id: string;
+  topic: TopicId;
   memberIds: [string, string];
   createdAt: string;
-  /** ブロックや退会で終了した日時 */
+  /** どちらかが終えた、またはブロックした日時 */
   closedAt: string | null;
   lastReadAt: Record<string, string>;
 }
 
 export interface Message {
   id: string;
-  matchId: string;
+  talkId: string;
   senderId: string;
   body: string;
   at: string;
-  /** 通話の履歴だけが持つ。通話できた秒数で、つながらなければ null */
-  callSeconds?: number | null;
 }
 
-export interface MatchSummary {
-  match: Match;
+export interface TalkSummary {
+  talk: Talk;
   partner: PublicProfile;
   lastMessage: Message | null;
   unread: number;
 }
 
-export interface MatchDetail {
-  match: Match;
+export interface TalkDetail {
+  talk: Talk;
   partner: PublicProfile;
   messages: Message[];
 }
 
 export const REPORT_REASONS = {
+  dating: "出会い目的・会う約束の誘い",
+  contact: "連絡先を聞く・送る",
   money: "金銭の要求・勧誘",
-  fake: "なりすまし・虚偽のプロフィール",
   harassment: "暴言・嫌がらせ",
   sexual: "性的に不適切な内容",
   underage: "18歳未満の疑い",
@@ -118,7 +97,7 @@ export interface Block {
 
 export const AD_PLACEMENTS = {
   banner: "画面下部バナー",
-  swipe: "スワイプ広告",
+  talk: "トーク開始前の広告",
   sponsor: "企業スポンサー",
 } as const;
 export type AdPlacement = keyof typeof AD_PLACEMENTS;

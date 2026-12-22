@@ -20,7 +20,7 @@ export default function AdminHome() {
   const { revenue } = data;
   const reaching = revenue.forecast >= revenue.goal;
   const tiles = [
-    ["今月の新規会員", `${count(data.newThisMonth)}人`], ["成立中のマッチング", `${count(data.matches)}組`],
+    ["今月の新規会員", `${count(data.newThisMonth)}人`], ["続いているトーク", `${count(data.talks)}件`],
     ["今月の広告表示", `${count(revenue.impressions)}回`], ["今月のクリック", `${count(revenue.clicks)}回`],
   ];
   return (

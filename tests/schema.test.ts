@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { CONTACTS, HARMLESS } from "./contact-samples";
 
 /** 将来の Supabase 用 SQL を、組み込みの PostgreSQL で実際に動かして確かめる */
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -32,54 +33,65 @@ beforeAll(async () => {
     update accounts set birthdate = '1995-01-01' where id in ('${HANA}', '${KEN}', '${TARO}');
     update accounts set birthdate = current_date - interval '17 years', age_verified_at = null where id = '${MINOR}';
     update accounts set role = 'admin' where id = '${ADMIN}';
-    insert into profiles (id, nickname, gender, prefecture, photos, last_active_at)
-    select id, '会員', (case when right(id::text, 5)::int % 2 = 0 then 'female' else 'male' end)::gender,
-      (array['東京都','大阪府','福岡県','北海道','愛知県'])[1 + right(id::text, 5)::int % 5], '{a}',
-      now() - right(id::text, 5)::int * interval '1 minute' - interval '1 day'
+    insert into profiles (id, nickname, avatar) select id, '会員', 'cat' from accounts where id not in ('${HANA}', '${KEN}', '${TARO}', '${MINOR}', '${ADMIN}');
+    insert into profiles (id, nickname, avatar) values ('${HANA}', 'はな', 'moon'), ('${KEN}', 'けん', 'cat'), ('${TARO}', 'たろう', 'dog');
+    insert into talk_queue (member_id, topic, created_at)
+    select id, (array['chat','music','food','game','pet'])[1 + right(id::text, 5)::int % 5], now() - right(id::text, 5)::int * interval '1 second'
     from accounts where id not in ('${HANA}', '${KEN}', '${TARO}', '${MINOR}', '${ADMIN}');
-    insert into profiles (id, nickname, gender, prefecture, photos) values
-      ('${HANA}', 'はな', 'female', '東京都', '{a}'), ('${KEN}', 'けん', 'male', '東京都', '{a}'), ('${TARO}', 'たろう', 'male', '東京都', '{a}');
     analyze;
   `);
 });
 afterAll(() => db.close());
 
 describe("Supabase 用スキーマ", () => {
-  it("5万人いても、候補の検索が短時間で終わる", async () => {
+  it("5万人が待っていても、話し相手が短時間で決まる", async () => {
     const started = performance.now();
-    const rows = await as<{ prefecture: string; age: number }>(KEN, "select * from discover_candidates(array['大阪府'], 25, 35)");
+    const [row] = await as<{ t: string }>(TARO, "select start_talk('music') t");
     const elapsed = performance.now() - started;
-    expect(rows).toHaveLength(20);
-    expect(rows.every((r) => r.prefecture === "大阪府" && r.age >= 25 && r.age <= 35)).toBe(true);
-    expect(rows[0]).not.toHaveProperty("birthdate");
-    console.info(`候補検索: ${elapsed.toFixed(0)}ms / 50,000人`);
+    expect(row?.t).toBeTruthy();
+    const [partner] = await as(TARO, "select * from talk_partners()");
+    expect(Object.keys(partner!).sort()).toEqual(["avatar", "bio", "id", "nickname", "talk_id", "topic", "topics"]);
+    console.info(`相手決め: ${elapsed.toFixed(0)}ms / 50,000人待ち`);
     expect(elapsed).toBeLessThan(1000);
   });
 
-  it("相互いいねでマッチし、当事者だけが会話できる", async () => {
-    const like = (from: string, to: string) => as<{ m: string | null }>(from, "select record_swipe($1, 'like') m", [to]);
-    expect((await like(HANA, KEN))[0]?.m).toBeNull();
-    const matchId = (await like(KEN, HANA))[0]?.m;
-    expect(matchId).toBeTruthy();
-    const send = (from: string, sender = from) => as(from, "insert into messages (match_id, sender_id, body) values ($1, $2, 'こんにちは')", [matchId, sender]);
+  it("同じ話題を選んだ2人がつながり、当事者だけが会話できる", async () => {
+    const start = async (who: string) => (await as<{ t: string | null }>(who, "select start_talk('movie') t"))[0]!.t;
+    expect(await start(HANA)).toBeNull();
+    const talkId = await start(KEN);
+    expect(talkId).toBeTruthy();
+    const send = (from: string, sender = from, body = "こんにちは") => as(from, "insert into messages (talk_id, sender_id, body) values ($1, $2, $3)", [talkId, sender, body]);
     await send(KEN);
     await expect(send(TARO)).rejects.toThrow();
     await expect(send(KEN, HANA)).rejects.toThrow();
-    expect(await as(HANA, "select * from messages")).toHaveLength(1);
+    for (const body of CONTACTS) await expect(send(KEN, KEN, body), body).rejects.toThrow("check constraint");
+    for (const body of HARMLESS) await send(KEN, KEN, body);
+    expect(await as(HANA, "select * from messages")).toHaveLength(1 + HARMLESS.length);
     expect(await as(TARO, "select * from messages")).toHaveLength(0);
-    expect((await as(HANA, "select * from match_partners()"))[0]).toMatchObject({ nickname: "けん" });
+    expect((await as(HANA, "select * from talk_partners()"))[0]).toMatchObject({ nickname: "けん", topic: "movie" });
 
     await as(HANA, "insert into blocks (from_id, to_id) values ($1, $2)", [HANA, KEN]);
     await expect(send(KEN)).rejects.toThrow();
-    expect(await as(KEN, "select * from match_partners()")).toHaveLength(0);
-    await expect(like(KEN, HANA)).rejects.toThrow();
+    expect(await as(KEN, "select * from talk_partners()")).toHaveLength(0);
+    // 一度話した人とは、同じ話題を選んでも二度つながらない
+    expect(await start(HANA)).toBeNull();
+    expect(await start(KEN)).toBeNull();
+    await as(HANA, "select leave_queue()");
+    expect(await as(HANA, "select * from talk_queue")).toHaveLength(0);
+  });
+
+  it("トークを終えると、どちらからも送れなくなる", async () => {
+    const [{ talk_id }] = await as<{ talk_id: string }>(TARO, "select talk_id from talk_partners()") as [{ talk_id: string }];
+    await as(KEN, "select end_talk($1)", [talk_id]);
+    expect(await as(TARO, "select * from talk_partners()")).toHaveLength(1);
+    await as(TARO, "select end_talk($1)", [talk_id]);
+    await expect(as(TARO, "insert into messages (talk_id, sender_id, body) values ($1, $2, 'a')", [talk_id, TARO])).rejects.toThrow();
   });
 
   it("年齢確認前の人は何もできず、自分で確認済みにもできない", async () => {
-    expect(await as(MINOR, "select * from discover_candidates(null, 18, null)")).toHaveLength(0);
-    await expect(as(MINOR, "select record_swipe($1, 'like')", [HANA])).rejects.toThrow();
+    await expect(as(MINOR, "select start_talk('movie')")).rejects.toThrow();
     await expect(as(MINOR, "update accounts set age_verified_at = now()")).rejects.toThrow();
-    await expect(as(MINOR, "insert into profiles (id, nickname, gender, prefecture, photos) values ($1, 'a', 'male', '東京都', '{a}')", [MINOR])).rejects.toThrow();
+    await expect(as(MINOR, "insert into profiles (id, nickname, avatar) values ($1, 'a', 'cat')", [MINOR])).rejects.toThrow();
   });
 
   it("一般会員は、他人の情報や管理情報に触れない", async () => {
@@ -93,10 +105,10 @@ describe("Supabase 用スキーマ", () => {
   });
 
   it("管理者は通報を確認し、会員を停止できる", async () => {
-    await as(TARO, "insert into reports (reporter_id, target_id, reason) values ($1, $2, 'fake')", [TARO, HANA]);
+    await as(TARO, "insert into reports (reporter_id, target_id, reason) values ($1, $2, 'dating')", [TARO, HANA]);
     expect(await as(ADMIN, "select * from reports")).toHaveLength(1);
     await as(ADMIN, "update accounts set status = 'suspended' where id = $1", [HANA]);
-    await expect(as(TARO, "select record_swipe($1, 'like')", [HANA])).rejects.toThrow();
+    await expect(as(HANA, "select start_talk('movie')")).rejects.toThrow();
   });
 
   it("広告の表示とクリックを日ごとに集計する", async () => {
@@ -110,7 +122,7 @@ describe("Supabase 用スキーマ", () => {
 
   it("退会すると関連データが消える", async () => {
     await as(KEN, "select withdraw()");
-    for (const sql of ["profiles where id = $1", "swipes where $1 in (from_id, to_id)", "matches where $1 in (user_a, user_b)", "messages where sender_id = $1"]) {
+    for (const sql of ["profiles where id = $1", "talk_queue where member_id = $1", "talks where $1 in (user_a, user_b)", "messages where sender_id = $1"]) {
       expect((await db.query(`select 1 from ${sql}`, [KEN])).rows).toHaveLength(0);
     }
   });

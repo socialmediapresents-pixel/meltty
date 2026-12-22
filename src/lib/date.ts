@@ -42,8 +42,3 @@ export function formatTime(iso: string): string {
 export function formatDate(iso: string): string {
   return new Intl.DateTimeFormat("ja-JP", { timeZone: JST, year: "numeric", month: "numeric", day: "numeric" }).format(new Date(iso));
 }
-
-/** 秒数を「1:05」の形にする */
-export function formatDuration(seconds: number): string {
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-}

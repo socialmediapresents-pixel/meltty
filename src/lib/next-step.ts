@@ -5,6 +5,6 @@ export function nextStep(me: Account | null): string {
   if (!me) return "/login";
   if (me.role === "admin") return "/admin";
   if (!me.ageVerifiedAt) return "/age-check";
-  if (!me.photos.length) return "/onboarding";
-  return "/discover";
+  if (!me.avatar) return "/onboarding";
+  return "/topics";
 }

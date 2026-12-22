@@ -1,31 +1,28 @@
-import { adPerformance, isAdRunning, isSwipeAdDue, revenueReport } from "../ads";
+import { adPerformance, isAdRunning, isTalkAdDue, revenueReport } from "../ads";
 import {
-  DEMO_EMAIL_DOMAIN, DEMO_PASSWORD, INTERESTS, MAX_BIO, MAX_FILTER_AGE, MAX_INTERESTS, MAX_MESSAGE,
-  MAX_NICKNAME, MAX_PHOTOS, MIN_AGE, PREFECTURES, SWIPES_PER_AD, prefecturesOf,
+  AVATARS, DEMO_EMAIL_DOMAIN, DEMO_PASSWORD, MAX_BIO, MAX_MESSAGE, MAX_NICKNAME, MAX_TOPICS, MIN_AGE,
+  TALKS_PER_AD, TOPICS, isTopic, type TopicId,
 } from "../constants";
-import { ageOn, dateKey, formatDuration, isDateKey } from "../date";
+import { findContact, findSplitPhone } from "../contact-guard";
+import { ageOn, dateKey, isDateKey } from "../date";
 import { hash } from "../hash";
 import { createSeedAds, createSeedStats } from "../seed/ads";
-import { createSeedMembers, hasAiPhoto, type SeedMember } from "../seed/members";
+import { createSeedMembers, type SeedMember } from "../seed/members";
 import type {
-  Account, Ad, AdDailyStat, AdInput, AdPlacement, Block, DiscoverFilters, Match, MatchDetail, MatchSummary,
-  MemberRow, MemberStatus, Message, ProfileInput, PublicProfile, Report, ReportReason, ReportView, Swipe, SwipeKind,
+  Account, Ad, AdDailyStat, AdInput, AdPlacement, Block, MemberRow, MemberStatus, Message, ProfileInput,
+  PublicProfile, Report, ReportReason, ReportView, Talk, TalkDetail, TalkSummary,
 } from "../types";
-import { AppError, type AdminOverview, type Deck, type KoiroRepository, type MemberQuery, type SignUpInput } from "./repository";
+import { AppError, type AdminOverview, type KoiroRepository, type MemberQuery, type SignUpInput, type StartedTalk } from "./repository";
 
-export const STORAGE_KEY = "koiro-demo-v3";
-const DECK_SIZE = 5;
+export const STORAGE_KEY = "koiro-demo-v4";
 const PAGE_SIZE = 20;
-/** 架空会員がいいねを返してくれる割合（%） */
-const LIKE_BACK_RATE = 45;
 
 interface Db {
   sessionId: string | null;
   accounts: Account[];
   /** 管理者が利用停止にした架空会員 */
   suspendedSeedIds: string[];
-  swipes: Swipe[];
-  matches: Match[];
+  talks: Talk[];
   messages: Message[];
   blocks: Block[];
   reports: Report[];
@@ -41,26 +38,22 @@ export interface LocalRepositoryOptions {
 }
 
 const REPLIES = [
-  "メッセージありがとうございます。お話しできてうれしいです。",
-  "わかります。私も休日はそんな感じで過ごしています。",
-  "いいですね。もう少し詳しく聞いてみたいです。",
+  "わかります。もう少し詳しく聞いてみたいです。",
   "それ、ずっと気になっていました。",
-  "今日はのんびりしていました。そちらはどうでしたか？",
-];
-const ANSWERS = [
-  "いい質問ですね。最近は近所の散歩にはまっています。",
-  "そうですね、週末のほうがゆっくりお話しできそうです。",
-  "甘いものなら何でも好きです。おすすめはありますか？",
+  "いいですね。きっかけは何でしたか？",
 ];
 
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
+function rejectContact(found: string | null) {
+  if (found) throw new AppError(`連絡先は送れません（${found}と判断しました）。Koiroの中だけでお話しください。`);
+}
+
 function demoAccount(id: string, patch: Partial<Account>): Account {
   return {
-    id, email: `${id}@${DEMO_EMAIL_DOMAIN}`, role: "member", status: "active", gender: "male",
+    id, email: `${id}@${DEMO_EMAIL_DOMAIN}`, role: "member", status: "active",
     birthdate: "1996-05-10", ageVerifiedAt: "2026-11-01T00:00:00.000Z", createdAt: "2026-11-01T00:00:00.000Z",
-    nickname: "", prefecture: "", job: "", bio: "", interests: [], photos: [],
-    filters: { area: "", minAge: 20, maxAge: 55 }, swipeCount: 0, adShownAtCount: 0,
+    nickname: "", avatar: null, bio: "", topics: [], talkCount: 0,
     ...patch,
   };
 }
@@ -71,32 +64,23 @@ function createDb(now: Date): Db {
   return {
     sessionId: null,
     accounts: [
-      demoAccount("demo-male", {
-        nickname: "ゆうき", prefecture: "東京都", job: "エンジニア", interests: ["カフェ巡り", "カメラ", "旅行"],
-        bio: "デモ用の架空プロフィールです。写真を撮りながら街を歩くのが好きです。",
-        photos: ["demo:photo:male-1", "demo:scene:city:901"],
-      }),
-      demoAccount("demo-female", {
-        gender: "female", birthdate: "1998-09-20", nickname: "みづき", prefecture: "神奈川県", job: "デザイナー",
-        interests: ["美術館", "料理", "映画"], bio: "デモ用の架空プロフィールです。週末は美術館かキッチンにいます。",
-        photos: ["demo:photo:female-1", "demo:scene:flower:902"],
-      }),
+      demoAccount("demo-a", { nickname: "ゆうき", avatar: "cat", topics: ["movie", "food"], bio: "デモ用の架空プロフィールです。" }),
+      demoAccount("demo-b", { nickname: "みづき", avatar: "moon", topics: ["book", "music"], bio: "デモ用の架空プロフィールです。" }),
       demoAccount("admin", { role: "admin", nickname: "運営" }),
     ],
     suspendedSeedIds: [],
-    swipes: [],
-    matches: [
-      { id: "match-m", memberIds: ["demo-male", "seed-12"], createdAt: at(180), closedAt: null, lastReadAt: {} },
-      { id: "match-f", memberIds: ["demo-female", "seed-13"], createdAt: at(180), closedAt: null, lastReadAt: {} },
+    talks: [
+      { id: "talk-a", topic: "movie", memberIds: ["demo-a", "seed-12"], createdAt: at(125), closedAt: null, lastReadAt: {} },
+      { id: "talk-b", topic: "book", memberIds: ["demo-b", "seed-13"], createdAt: at(125), closedAt: null, lastReadAt: {} },
     ],
     messages: [
-      { id: "message-m", matchId: "match-m", senderId: "seed-12", body: "マッチングありがとうございます。写真、とても素敵ですね。", at: at(120) },
-      { id: "message-f", matchId: "match-f", senderId: "seed-13", body: "はじめまして。美術館がお好きなんですね。", at: at(120) },
+      { id: "message-a", talkId: "talk-a", senderId: "seed-12", body: TOPICS.movie.opener, at: at(120) },
+      { id: "message-b", talkId: "talk-b", senderId: "seed-13", body: TOPICS.book.opener, at: at(120) },
     ],
     blocks: [],
     reports: [
       { id: "report-1", reporterId: "seed-20", targetId: "seed-41", reason: "money", detail: "投資の話を何度も持ちかけられました。（ダミーの通報です）", at: at(300), status: "open" },
-      { id: "report-2", reporterId: "seed-33", targetId: "seed-58", reason: "fake", detail: "プロフィールの内容が会話と違っていました。（ダミーの通報です）", at: at(1500), status: "open" },
+      { id: "report-2", reporterId: "seed-33", targetId: "seed-58", reason: "dating", detail: "会う約束をしつこく求められました。（ダミーの通報です）", at: at(1500), status: "open" },
     ],
     ads,
     adStats: createSeedStats(ads, now),
@@ -182,7 +166,7 @@ export class LocalRepository implements KoiroRepository {
   /** 会員向け機能は、年齢確認とプロフィール登録を終えた人だけが使える */
   private memberOf(db: Db): Account {
     const me = this.accountOf(db);
-    if (me.role !== "member" || !me.ageVerifiedAt || !me.photos.length) throw new AppError("年齢確認とプロフィール登録を完了してください。");
+    if (me.role !== "member" || !me.ageVerifiedAt || !me.avatar) throw new AppError("年齢確認とプロフィール登録を完了してください。");
     return me;
   }
 
@@ -193,10 +177,7 @@ export class LocalRepository implements KoiroRepository {
   private profileOf(db: Db, id: string): PublicProfile | null {
     const m = this.seedById.get(id) ?? db.accounts.find((a) => a.id === id && a.role === "member");
     if (!m) return null;
-    return {
-      id: m.id, nickname: m.nickname, gender: m.gender, age: m.birthdate ? ageOn(m.birthdate, this.now()) : 0,
-      prefecture: m.prefecture, job: m.job, bio: m.bio, interests: m.interests, photos: m.photos,
-    };
+    return { id: m.id, nickname: m.nickname, avatar: m.avatar ?? "cloud", bio: m.bio, topics: m.topics };
   }
 
   private statusOf(db: Db, id: string): MemberStatus {
@@ -208,10 +189,17 @@ export class LocalRepository implements KoiroRepository {
     return db.blocks.some((x) => (x.fromId === a && x.toId === b) || (x.fromId === b && x.toId === a));
   }
 
-  private openMatch(db: Db, me: Account, matchId: string): Match {
-    const match = db.matches.find((m) => m.id === matchId && m.memberIds.includes(me.id) && !m.closedAt);
-    if (!match || this.statusOf(db, partnerId(match, me.id)) === "suspended") throw new AppError("このチャットは利用できません。");
-    return match;
+  private openTalk(db: Db, me: Account, talkId: string): Talk {
+    const talk = db.talks.find((t) => t.id === talkId && t.memberIds.includes(me.id) && !t.closedAt);
+    if (!talk || this.statusOf(db, partnerId(talk, me.id)) === "suspended") throw new AppError("このトークは利用できません。");
+    return talk;
+  }
+
+  private checkNickname(value: string): string {
+    const nickname = value.trim();
+    if (!nickname || nickname.length > MAX_NICKNAME) throw new AppError(`ニックネームは1〜${MAX_NICKNAME}文字で入力してください。`);
+    rejectContact(findContact(nickname));
+    return nickname;
   }
 
   // ---- 会員登録・ログイン ----
@@ -222,18 +210,17 @@ export class LocalRepository implements KoiroRepository {
     return me && me.status === "active" ? me : null;
   }
 
-  async signUp({ email, password, nickname, gender }: SignUpInput) {
+  async signUp({ email, password, nickname }: SignUpInput) {
     const address = email.trim().toLowerCase();
     if (!new RegExp(`^[a-z0-9._+-]+@${DEMO_EMAIL_DOMAIN.replace(".", "\\.")}$`).test(address)) {
       throw new AppError(`試作品では @${DEMO_EMAIL_DOMAIN} の架空アドレスだけを使えます。`);
     }
     if (password !== DEMO_PASSWORD) throw new AppError(`試作品のパスワードは ${DEMO_PASSWORD} で共通です。`);
-    const name = nickname.trim();
-    if (!name || name.length > MAX_NICKNAME) throw new AppError(`ニックネームは1〜${MAX_NICKNAME}文字で入力してください。`);
+    const name = this.checkNickname(nickname);
     this.write((db) => {
       if (db.accounts.some((a) => a.email === address)) throw new AppError("このメールアドレスは登録済みです。");
       const account = demoAccount(newId(), {
-        email: address, nickname: name, gender, birthdate: null, ageVerifiedAt: null, createdAt: this.now().toISOString(),
+        email: address, nickname: name, birthdate: null, ageVerifiedAt: null, createdAt: this.now().toISOString(),
       });
       db.accounts.push(account);
       db.sessionId = account.id;
@@ -266,18 +253,16 @@ export class LocalRepository implements KoiroRepository {
   }
 
   async saveProfile(input: ProfileInput) {
-    const nickname = input.nickname.trim();
+    const nickname = this.checkNickname(input.nickname);
     const bio = input.bio.trim();
-    if (!nickname || nickname.length > MAX_NICKNAME) throw new AppError(`ニックネームは1〜${MAX_NICKNAME}文字で入力してください。`);
-    if (!PREFECTURES.includes(input.prefecture)) throw new AppError("お住まいの地域を選んでください。");
-    if (bio.length > MAX_BIO) throw new AppError(`自己紹介は${MAX_BIO}文字以内で入力してください。`);
-    if (!input.photos.length) throw new AppError("写真を1枚以上選んでください。");
-    if (input.photos.length > MAX_PHOTOS || input.photos.some((p) => !p.startsWith("demo:"))) throw new AppError("写真の選択内容をご確認ください。");
-    if (input.interests.length > MAX_INTERESTS || input.interests.some((i) => !INTERESTS.includes(i))) throw new AppError(`趣味は${MAX_INTERESTS}個まで選べます。`);
+    if (!input.avatar || !Object.hasOwn(AVATARS, input.avatar)) throw new AppError("アイコンを選んでください。");
+    if (bio.length > MAX_BIO) throw new AppError(`ひとことは${MAX_BIO}文字以内で入力してください。`);
+    rejectContact(findContact(bio));
+    if (input.topics.length > MAX_TOPICS || !input.topics.every(isTopic)) throw new AppError(`好きな話題は${MAX_TOPICS}個まで選べます。`);
     this.write((db) => {
       const me = this.accountOf(db);
       if (!me.ageVerifiedAt) throw new AppError("先に年齢確認を完了してください。");
-      Object.assign(me, { nickname, bio, prefecture: input.prefecture, job: input.job.trim().slice(0, 20), interests: input.interests, photos: input.photos });
+      Object.assign(me, { nickname, bio, avatar: input.avatar, topics: input.topics });
     });
   }
 
@@ -286,176 +271,113 @@ export class LocalRepository implements KoiroRepository {
     this.write((db) => {
       const me = this.accountOf(db);
       if (me.role === "admin") throw new AppError("管理者アカウントは退会できません。");
-      const closed = new Set(db.matches.filter((m) => m.memberIds.includes(me.id)).map((m) => m.id));
+      const closed = new Set(db.talks.filter((t) => t.memberIds.includes(me.id)).map((t) => t.id));
       const mine = (row: { fromId: string; toId: string }) => row.fromId === me.id || row.toId === me.id;
       db.accounts = db.accounts.filter((a) => a.id !== me.id);
-      db.matches = db.matches.filter((m) => !closed.has(m.id));
-      db.messages = db.messages.filter((m) => !closed.has(m.matchId));
-      db.swipes = db.swipes.filter((s) => !mine(s));
+      db.talks = db.talks.filter((t) => !closed.has(t.id));
+      db.messages = db.messages.filter((m) => !closed.has(m.talkId));
       db.blocks = db.blocks.filter((b) => !mine(b));
       db.reports = db.reports.filter((r) => r.reporterId !== me.id && r.targetId !== me.id);
       db.sessionId = null;
     });
   }
 
-  // ---- さがす ----
+  // ---- トーク ----
 
-  async getDeck(): Promise<Deck> {
-    const db = this.read();
-    const me = this.memberOf(db);
-    const hidden = new Set([
-      me.id,
-      ...db.suspendedSeedIds,
-      ...db.swipes.filter((s) => s.fromId === me.id).map((s) => s.toId),
-      ...db.matches.filter((m) => m.memberIds.includes(me.id)).map((m) => partnerId(m, me.id)),
-      ...db.blocks.filter((b) => b.fromId === me.id || b.toId === me.id).map((b) => (b.fromId === me.id ? b.toId : b.fromId)),
-    ]);
-    const areas = prefecturesOf(me.filters.area);
-    const wanted = (m: { id: string; gender: string; prefecture: string; birthdate: string | null }) => {
-      if (m.gender === me.gender || hidden.has(m.id) || !m.birthdate) return false;
-      if (areas && !areas.includes(m.prefecture)) return false;
-      const age = ageOn(m.birthdate, this.now());
-      // 上限の値は「それ以上」を含む
-      return age >= me.filters.minAge && (me.filters.maxAge >= MAX_FILTER_AGE || age <= me.filters.maxAge);
-    };
-    const locals = db.accounts.filter((a) => a.role === "member" && a.status === "active" && a.photos.length > 0 && wanted(a));
-    const seeds = this.seeds.filter(wanted).sort((a, b) => Number(hasAiPhoto(b)) - Number(hasAiPhoto(a)) || hash(me.id + a.id) - hash(me.id + b.id));
-    const profiles = [...locals, ...seeds].slice(0, DECK_SIZE).map((m) => this.profileOf(db, m.id) as PublicProfile);
-
-    const ads = this.runningAds(db, "swipe");
-    const adAt = (n: number) => ads[(Math.floor(n / SWIPES_PER_AD) - 1) % ads.length] ?? null;
-    return {
-      swipeCount: me.swipeCount,
-      profiles,
-      ad: isSwipeAdDue(me.swipeCount, me.adShownAtCount) ? adAt(me.swipeCount) : null,
-      upcomingAd: isSwipeAdDue(me.swipeCount + 1, me.adShownAtCount) ? adAt(me.swipeCount + 1) : null,
-    };
-  }
-
-  async saveFilters(filters: DiscoverFilters) {
-    if (filters.minAge < MIN_AGE || filters.minAge > filters.maxAge) throw new AppError("年齢の範囲をご確認ください。");
-    this.write((db) => void (this.memberOf(db).filters = filters));
-  }
-
-  async swipe(targetId: string, kind: SwipeKind) {
+  /**
+   * 選んだ話題で話せる人を、アプリが1人決める。前に話した人とは二度つながらない。
+   * 試作品では架空会員がいつでも待っている。架空会員がいなければ、同じブラウザのほかの会員とつなぐ。
+   */
+  async startTalk(topic: TopicId): Promise<StartedTalk> {
+    if (!isTopic(topic)) throw new AppError("話題を選んでください。");
+    this.memberOf(this.read());
+    await new Promise((resolve) => setTimeout(resolve, this.replyDelayMs));
     return this.write((db) => {
       const me = this.memberOf(db);
-      const target = this.profileOf(db, targetId);
-      if (!target || target.gender === me.gender || this.isBlocked(db, me.id, targetId) || this.statusOf(db, targetId) === "suspended") {
-        throw new AppError("この相手は表示できなくなりました。");
-      }
-      if (db.swipes.some((s) => s.fromId === me.id && s.toId === targetId)) return { match: null };
+      const met = new Set(db.talks.filter((t) => t.memberIds.includes(me.id)).map((t) => partnerId(t, me.id)));
+      const canTalk = (m: { id: string; topics: TopicId[] }) =>
+        m.id !== me.id && m.topics.includes(topic) && !met.has(m.id) && !this.isBlocked(db, me.id, m.id) && this.statusOf(db, m.id) === "active";
+      const seeds = this.seeds.filter(canTalk);
+      const partner = seeds.length
+        ? seeds[hash(`${me.id}-${me.talkCount}`) % seeds.length]
+        : db.accounts.find((a) => a.role === "member" && a.ageVerifiedAt && a.avatar && canTalk(a));
+      if (!partner) throw new AppError("いまこの話題で話せる人がいません。別の話題を選んでください。");
+
       const at = this.now().toISOString();
-      db.swipes.push({ fromId: me.id, toId: targetId, kind, at });
-      me.swipeCount += 1;
-      if (kind === "skip") return { match: null };
-
-      const likedBack = this.seedById.has(targetId)
-        ? hash(`${targetId}>${me.id}`) % 100 < LIKE_BACK_RATE
-        : db.swipes.some((s) => s.fromId === targetId && s.toId === me.id && s.kind === "like");
-      if (!likedBack) return { match: null };
-      const existing = db.matches.find((m) => m.memberIds.includes(me.id) && m.memberIds.includes(targetId));
-      if (existing) {
-        existing.closedAt = null;
-        return { match: existing };
-      }
-      const match: Match = { id: newId(), memberIds: [me.id, targetId], createdAt: at, closedAt: null, lastReadAt: {} };
-      db.matches.push(match);
-      return { match };
+      const talk: Talk = { id: newId(), topic, memberIds: [me.id, partner.id], createdAt: at, closedAt: null, lastReadAt: {} };
+      db.talks.push(talk);
+      me.talkCount += 1;
+      if (this.seedById.has(partner.id)) db.messages.push({ id: newId(), talkId: talk.id, senderId: partner.id, body: TOPICS[topic].opener, at });
+      const ads = this.runningAds(db, "talk");
+      const ad = isTalkAdDue(me.talkCount) ? (ads[(me.talkCount / TALKS_PER_AD - 1) % ads.length] ?? null) : null;
+      return { talk, ad };
     });
   }
 
-  async finishSwipeAd() {
-    this.write((db) => {
-      const me = this.memberOf(db);
-      me.adShownAtCount = me.swipeCount;
-    });
+  /** どちらか一方が終えれば、二人とも開けなくなる */
+  async endTalk(talkId: string) {
+    this.write((db) => void (this.openTalk(db, this.memberOf(db), talkId).closedAt = this.now().toISOString()));
   }
 
-  async resetSkips() {
-    this.write((db) => {
-      const me = this.memberOf(db);
-      db.swipes = db.swipes.filter((s) => s.fromId !== me.id || s.kind === "like");
-    });
+  private messagesOf(db: Db, talkId: string) {
+    return db.messages.filter((m) => m.talkId === talkId);
   }
 
-  // ---- マッチングとチャット ----
-
-  private messagesOf(db: Db, matchId: string) {
-    return db.messages.filter((m) => m.matchId === matchId);
-  }
-
-  async listMatches(): Promise<MatchSummary[]> {
+  async listTalks(): Promise<TalkSummary[]> {
     const db = this.read();
     const me = this.memberOf(db);
-    return db.matches
-      .filter((m) => m.memberIds.includes(me.id) && !m.closedAt && this.statusOf(db, partnerId(m, me.id)) === "active")
-      .flatMap((match) => {
-        const partner = this.profileOf(db, partnerId(match, me.id));
+    return db.talks
+      .filter((t) => t.memberIds.includes(me.id) && !t.closedAt && this.statusOf(db, partnerId(t, me.id)) === "active")
+      .flatMap((talk) => {
+        const partner = this.profileOf(db, partnerId(talk, me.id));
         if (!partner) return [];
-        const messages = this.messagesOf(db, match.id);
-        const readAt = match.lastReadAt[me.id] ?? "";
-        return [{ match, partner, lastMessage: messages.at(-1) ?? null, unread: messages.filter((m) => m.senderId !== me.id && m.at > readAt).length }];
+        const messages = this.messagesOf(db, talk.id);
+        const readAt = talk.lastReadAt[me.id] ?? "";
+        return [{ talk, partner, lastMessage: messages.at(-1) ?? null, unread: messages.filter((m) => m.senderId !== me.id && m.at > readAt).length }];
       })
-      .sort((a, b) => (b.lastMessage?.at ?? b.match.createdAt).localeCompare(a.lastMessage?.at ?? a.match.createdAt));
+      .sort((a, b) => (b.lastMessage?.at ?? b.talk.createdAt).localeCompare(a.lastMessage?.at ?? a.talk.createdAt));
   }
 
-  async getMatch(matchId: string): Promise<MatchDetail | null> {
-    const summary = (await this.listMatches()).find((s) => s.match.id === matchId);
+  async getTalk(talkId: string): Promise<TalkDetail | null> {
+    const summary = (await this.listTalks()).find((s) => s.talk.id === talkId);
     if (!summary) return null;
-    return { match: summary.match, partner: summary.partner, messages: this.messagesOf(this.read(), matchId) };
+    return { talk: summary.talk, partner: summary.partner, messages: this.messagesOf(this.read(), talkId) };
   }
 
-  async sendMessage(matchId: string, body: string) {
+  async sendMessage(talkId: string, body: string) {
     const text = body.trim();
     if (!text) return;
     if (text.length > MAX_MESSAGE) throw new AppError(`メッセージは${MAX_MESSAGE}文字以内で入力してください。`);
-    const partner = this.write((db) => {
+    const talk = this.write((db) => {
       const me = this.memberOf(db);
-      const match = this.openMatch(db, me, matchId);
-      db.messages.push({ id: newId(), matchId, senderId: me.id, body: text, at: this.now().toISOString() });
-      return partnerId(match, me.id);
+      const open = this.openTalk(db, me, talkId);
+      const mine = this.messagesOf(db, talkId).filter((m) => m.senderId === me.id).map((m) => m.body);
+      rejectContact(findContact(text) ?? findSplitPhone(mine, text));
+      db.messages.push({ id: newId(), talkId, senderId: me.id, body: text, at: this.now().toISOString() });
+      return { ...open, partner: partnerId(open, me.id) };
     });
-    if (this.seedById.has(partner)) setTimeout(() => this.autoReply(matchId, partner, text), this.replyDelayMs);
+    if (this.seedById.has(talk.partner)) setTimeout(() => this.autoReply(talkId, talk.topic, talk.partner), this.replyDelayMs);
   }
 
   /** 架空会員からの自動返信。相手が人のときは動かない */
-  private autoReply(matchId: string, partner: string, text: string) {
+  private autoReply(talkId: string, topic: TopicId, partner: string) {
     const db = this.read();
-    if (!db.matches.some((m) => m.id === matchId && !m.closedAt) || this.statusOf(db, partner) === "suspended") return;
-    const pool = /[?？]/.test(text) ? ANSWERS : REPLIES;
-    const body = pool[this.messagesOf(db, matchId).length % pool.length] as string;
-    this.write((next) => void next.messages.push({ id: newId(), matchId, senderId: partner, body, at: this.now().toISOString() }));
+    if (!db.talks.some((t) => t.id === talkId && !t.closedAt) || this.statusOf(db, partner) === "suspended") return;
+    const pool: string[] = [...TOPICS[topic].replies, ...REPLIES];
+    const sent = this.messagesOf(db, talkId).filter((m) => m.senderId === partner).length;
+    const body = pool[Math.max(0, sent - 1) % pool.length] as string;
+    this.write((next) => void next.messages.push({ id: newId(), talkId, senderId: partner, body, at: this.now().toISOString() }));
   }
 
-  async markRead(matchId: string) {
+  async markRead(talkId: string) {
     const db = this.read();
     const me = this.memberOf(db);
-    const latest = this.messagesOf(db, matchId).at(-1)?.at;
-    const match = db.matches.find((m) => m.id === matchId && m.memberIds.includes(me.id));
-    if (!latest || !match || (match.lastReadAt[me.id] ?? "") >= latest) return;
+    const latest = this.messagesOf(db, talkId).at(-1)?.at;
+    const talk = db.talks.find((t) => t.id === talkId && t.memberIds.includes(me.id));
+    if (!latest || !talk || (talk.lastReadAt[me.id] ?? "") >= latest) return;
     this.write((next) => {
-      const target = next.matches.find((m) => m.id === matchId);
+      const target = next.talks.find((t) => t.id === talkId);
       if (target) target.lastReadAt[me.id] = latest;
-    });
-  }
-
-  /** 試作品では音声を送らない。架空会員は必ず出て、それ以外の相手は応答なしになる */
-  async placeCall(matchId: string) {
-    const db = this.read();
-    const me = this.memberOf(db);
-    const answered = this.seedById.has(partnerId(this.openMatch(db, me, matchId), me.id));
-    await new Promise((resolve) => setTimeout(resolve, this.replyDelayMs * (answered ? 2 : 5)));
-    return { answered };
-  }
-
-  async recordCall(matchId: string, seconds: number | null) {
-    const callSeconds = seconds === null ? null : Math.max(0, Math.floor(seconds));
-    this.write((db) => {
-      const me = this.memberOf(db);
-      this.openMatch(db, me, matchId);
-      const body = callSeconds === null ? "音声通話（つながりませんでした）" : `音声通話 ${formatDuration(callSeconds)}`;
-      db.messages.push({ id: newId(), matchId, senderId: me.id, body, at: this.now().toISOString(), callSeconds });
     });
   }
 
@@ -474,11 +396,11 @@ export class LocalRepository implements KoiroRepository {
       const me = this.memberOf(db);
       const at = this.now().toISOString();
       if (!db.blocks.some((b) => b.fromId === me.id && b.toId === targetId)) db.blocks.push({ fromId: me.id, toId: targetId, at });
-      for (const m of db.matches) if (m.memberIds.includes(me.id) && m.memberIds.includes(targetId)) m.closedAt ??= at;
+      for (const t of db.talks) if (t.memberIds.includes(me.id) && t.memberIds.includes(targetId)) t.closedAt ??= at;
     });
   }
 
-  /** 解除してもチャットは戻らない。もう一度いいねし合えば再開できる */
+  /** 解除しても、終わったトークは戻らない */
   async unblock(targetId: string) {
     this.write((db) => {
       const me = this.memberOf(db);
@@ -536,7 +458,7 @@ export class LocalRepository implements KoiroRepository {
       members: people.length,
       activeMembers: people.filter((p) => this.statusOf(db, p.id) === "active").length,
       newThisMonth: people.filter((p) => dateKey(new Date(p.createdAt)).startsWith(month)).length,
-      matches: db.matches.filter((m) => !m.closedAt).length,
+      talks: db.talks.filter((t) => !t.closedAt).length,
       openReports: db.reports.filter((r) => r.status === "open").length,
       revenue: revenueReport(db.ads, db.adStats, month, this.now()),
       monthlyTotals: months.map((m) => {
@@ -554,7 +476,7 @@ export class LocalRepository implements KoiroRepository {
     const matched = [...accounts, ...this.seeds].filter(
       (m) =>
         (status === "all" || this.statusOf(db, m.id) === status) &&
-        (!needle || [m.nickname, m.id, m.prefecture].some((v) => v.includes(needle))),
+        (!needle || [m.nickname, m.id, ...m.topics.map((t) => TOPICS[t].label)].some((v) => v.includes(needle))),
     );
     const accountIds = new Set(accounts.map((a) => a.id));
     const rows = matched.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(
@@ -637,6 +559,6 @@ export class LocalRepository implements KoiroRepository {
   }
 }
 
-function partnerId(match: Match, myId: string): string {
-  return match.memberIds[0] === myId ? match.memberIds[1] : match.memberIds[0];
+function partnerId(talk: Talk, myId: string): string {
+  return talk.memberIds[0] === myId ? talk.memberIds[1] : talk.memberIds[0];
 }

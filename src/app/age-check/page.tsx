@@ -19,7 +19,7 @@ export default function AgeCheckPage() {
             <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-lilac text-violet"><ShieldCheck className="size-6" /></span>
             <p className="text-sm leading-relaxed">安心して使えるように、全員に年齢確認をお願いしています。18歳未満の方は利用できません。</p>
           </div>
-          <Field label="生年月日" hint="試作品のため、架空の日付を入力してください。ほかの会員には年齢だけが表示されます。"><input className="field appearance-none" type="date" required min="1926-01-01" value={birthdate} onChange={(e) => setBirthdate(e.target.value)} /></Field>
+          <Field label="生年月日" hint="試作品のため、架空の日付を入力してください。ほかの会員には表示されません。"><input className="field appearance-none" type="date" required min="1926-01-01" value={birthdate} onChange={(e) => setBirthdate(e.target.value)} /></Field>
           <section>
             <h2 className="text-sm font-bold">本人確認書類</h2>
             <p className="mt-1 text-xs leading-relaxed text-ink-soft">本番では、ここで専門の本人確認サービスに接続します。試作品に書類を送る機能はありません。</p>
