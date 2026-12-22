@@ -1,13 +1,29 @@
+import Image, { type StaticImageData } from "next/image";
 import { useId } from "react";
+import female1 from "@/assets/female-1.webp";
+import male1 from "@/assets/male-1.webp";
 import { seededRandom } from "@/lib/hash";
 import { Portrait } from "./portrait";
 
+/** AI で作った架空の人物の写真。demo:photo:<名前> で参照する。増やすときはここに足す */
+const AI_PHOTOS: Record<string, StaticImageData> = { "female-1": female1, "male-1": male1 };
+
+/** プロフィール編集で選べる AI 写真 */
+export function aiPhotoSources(gender: string): string[] {
+  return Object.keys(AI_PHOTOS).filter((name) => name.startsWith(`${gender}-`)).map((name) => `demo:photo:${name}`);
+}
+
 /**
- * 写真の表示。試作品では demo: で始まる値からイラストを描く。
+ * 写真の表示。試作品では demo: で始まる値から AI 写真かイラストを表示する。
  * 本番で画像 URL を保存するようになったら、ここに画像表示を足すだけでよい。
  */
 export function Photo({ src, alt = "", className = "" }: { src: string | undefined; alt?: string; className?: string }) {
   const [, type = "portrait", variant = "female", seed = "0", age = "30"] = (src ?? "").split(":");
+  const photo = type === "photo" ? AI_PHOTOS[variant] : undefined;
+  if (photo) {
+    // 入口の認証が画像の変換処理を止めないよう、変換せずそのまま配信する
+    return <Image src={photo} alt={alt} unoptimized loading="eager" draggable={false} className={`pointer-events-none block h-full w-full object-cover object-[50%_30%] select-none ${className}`} />;
+  }
   return (
     <svg viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice" className={`block h-full w-full ${className}`} {...(alt ? { role: "img", "aria-label": alt } : { "aria-hidden": true })}>
       {type === "scene" ? <Scene variant={variant} seed={seed} /> : <Portrait female={variant === "female"} seed={seed} age={Number(age)} />}

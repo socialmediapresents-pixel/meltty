@@ -13,7 +13,7 @@ import type {
 } from "../types";
 import { AppError, type AdminOverview, type Deck, type KoiroRepository, type MemberQuery, type SignUpInput } from "./repository";
 
-export const STORAGE_KEY = "koiro-demo-v1";
+export const STORAGE_KEY = "koiro-demo-v2";
 const DECK_SIZE = 5;
 const PAGE_SIZE = 20;
 /** 架空会員がいいねを返してくれる割合（%） */
@@ -74,12 +74,12 @@ function createDb(now: Date): Db {
       demoAccount("demo-male", {
         nickname: "ゆうき", prefecture: "東京都", job: "エンジニア", interests: ["カフェ巡り", "カメラ", "旅行"],
         bio: "デモ用の架空プロフィールです。写真を撮りながら街を歩くのが好きです。",
-        photos: ["demo:portrait:male:look-1", "demo:scene:city:901"],
+        photos: ["demo:photo:male-1", "demo:scene:city:901"],
       }),
       demoAccount("demo-female", {
         gender: "female", birthdate: "1998-09-20", nickname: "みづき", prefecture: "神奈川県", job: "デザイナー",
         interests: ["美術館", "料理", "映画"], bio: "デモ用の架空プロフィールです。週末は美術館かキッチンにいます。",
-        photos: ["demo:portrait:female:look-0", "demo:scene:flower:902"],
+        photos: ["demo:photo:female-1", "demo:scene:flower:902"],
       }),
       demoAccount("admin", { role: "admin", nickname: "運営" }),
     ],
