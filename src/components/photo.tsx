@@ -1,12 +1,25 @@
 import Image, { type StaticImageData } from "next/image";
 import { useId } from "react";
 import female1 from "@/assets/female-1.webp";
+import female2 from "@/assets/female-2.webp";
+import female3 from "@/assets/female-3.webp";
+import female4 from "@/assets/female-4.webp";
+import female5 from "@/assets/female-5.webp";
+import female6 from "@/assets/female-6.webp";
 import male1 from "@/assets/male-1.webp";
+import male2 from "@/assets/male-2.webp";
+import male3 from "@/assets/male-3.webp";
+import male4 from "@/assets/male-4.webp";
+import male5 from "@/assets/male-5.webp";
+import male6 from "@/assets/male-6.webp";
 import { seededRandom } from "@/lib/hash";
 import { Portrait } from "./portrait";
 
 /** AI で作った架空の人物の写真。demo:photo:<名前> で参照する。増やすときはここに足す */
-const AI_PHOTOS: Record<string, StaticImageData> = { "female-1": female1, "male-1": male1 };
+const AI_PHOTOS: Record<string, StaticImageData> = {
+  "female-1": female1, "female-2": female2, "female-3": female3, "female-4": female4, "female-5": female5, "female-6": female6,
+  "male-1": male1, "male-2": male2, "male-3": male3, "male-4": male4, "male-5": male5, "male-6": male6,
+};
 
 /** プロフィール編集で選べる AI 写真 */
 export function aiPhotoSources(gender: string): string[] {

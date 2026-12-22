@@ -24,7 +24,7 @@ async function touchSwipe(page: Page, dx: number) {
 
 const swipesOf = (page: Page) =>
   page.evaluate(() => {
-    const db = JSON.parse(localStorage.getItem("koiro-demo-v2")!);
+    const db = JSON.parse(localStorage.getItem("koiro-demo-v3")!);
     return (db.swipes as { fromId: string; kind: string }[]).map((s) => s.kind);
   });
 
@@ -119,7 +119,7 @@ test("10人ごとにスワイプ広告が1枚出て、表示とクリックが�
   await expect(ad).toBeVisible();
   const today = () =>
     page.evaluate(() => {
-      const db = JSON.parse(localStorage.getItem("koiro-demo-v2")!);
+      const db = JSON.parse(localStorage.getItem("koiro-demo-v3")!);
       return (db.adStats as { adId: string; date: string; impressions: number; clicks: number }[]).filter((s) => s.adId === "ad-4").at(-1)!;
     });
   await expect.poll(async () => (await today()).impressions).toBe(1);

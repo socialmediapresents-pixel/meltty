@@ -6,14 +6,14 @@ import {
 import { ageOn, dateKey, isDateKey } from "../date";
 import { hash } from "../hash";
 import { createSeedAds, createSeedStats } from "../seed/ads";
-import { createSeedMembers, type SeedMember } from "../seed/members";
+import { createSeedMembers, hasAiPhoto, type SeedMember } from "../seed/members";
 import type {
   Account, Ad, AdDailyStat, AdInput, AdPlacement, Block, DiscoverFilters, Match, MatchDetail, MatchSummary,
   MemberRow, MemberStatus, Message, ProfileInput, PublicProfile, Report, ReportReason, ReportView, Swipe, SwipeKind,
 } from "../types";
 import { AppError, type AdminOverview, type Deck, type KoiroRepository, type MemberQuery, type SignUpInput } from "./repository";
 
-export const STORAGE_KEY = "koiro-demo-v2";
+export const STORAGE_KEY = "koiro-demo-v3";
 const DECK_SIZE = 5;
 const PAGE_SIZE = 20;
 /** 架空会員がいいねを返してくれる割合（%） */
@@ -60,7 +60,7 @@ function demoAccount(id: string, patch: Partial<Account>): Account {
     id, email: `${id}@${DEMO_EMAIL_DOMAIN}`, role: "member", status: "active", gender: "male",
     birthdate: "1996-05-10", ageVerifiedAt: "2026-11-01T00:00:00.000Z", createdAt: "2026-11-01T00:00:00.000Z",
     nickname: "", prefecture: "", job: "", bio: "", interests: [], photos: [],
-    filters: { area: "", minAge: 20, maxAge: 45 }, swipeCount: 0, adShownAtCount: 0,
+    filters: { area: "", minAge: 20, maxAge: 55 }, swipeCount: 0, adShownAtCount: 0,
     ...patch,
   };
 }
@@ -319,7 +319,7 @@ export class LocalRepository implements KoiroRepository {
       return age >= me.filters.minAge && (me.filters.maxAge >= MAX_FILTER_AGE || age <= me.filters.maxAge);
     };
     const locals = db.accounts.filter((a) => a.role === "member" && a.status === "active" && a.photos.length > 0 && wanted(a));
-    const seeds = this.seeds.filter(wanted).sort((a, b) => hash(me.id + a.id) - hash(me.id + b.id));
+    const seeds = this.seeds.filter(wanted).sort((a, b) => Number(hasAiPhoto(b)) - Number(hasAiPhoto(a)) || hash(me.id + a.id) - hash(me.id + b.id));
     const profiles = [...locals, ...seeds].slice(0, DECK_SIZE).map((m) => this.profileOf(db, m.id) as PublicProfile);
 
     const ads = this.runningAds(db, "swipe");

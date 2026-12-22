@@ -35,6 +35,11 @@ describe("架空会員", () => {
   it("全員が成人で、毎回同じ内容になる", () => {
     const members = createSeedMembers(5000);
     expect(members.every((m) => ageOn(m.birthdate, NOW) >= 20)).toBe(true);
+    for (const gender of ["female", "male"] as const) {
+      const photos = members.filter((m) => m.gender === gender).map((m) => m.photos[0]!).filter((p) => p.startsWith("demo:photo:"));
+      expect(new Set(photos).size).toBe(5);
+      expect(photos.every((p) => p.startsWith(`demo:photo:${gender}-`))).toBe(true);
+    }
     expect(createSeedMembers(50)).toEqual(members.slice(0, 50));
   });
 });
