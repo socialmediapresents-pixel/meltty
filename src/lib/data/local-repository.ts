@@ -74,12 +74,12 @@ function createDb(now: Date): Db {
       demoAccount("demo-male", {
         nickname: "ゆうき", prefecture: "東京都", job: "エンジニア", interests: ["カフェ巡り", "カメラ", "旅行"],
         bio: "デモ用の架空プロフィールです。写真を撮りながら街を歩くのが好きです。",
-        photos: ["demo:portrait:male:901", "demo:scene:city:901"],
+        photos: ["demo:portrait:male:look-1", "demo:scene:city:901"],
       }),
       demoAccount("demo-female", {
         gender: "female", birthdate: "1998-09-20", nickname: "みづき", prefecture: "神奈川県", job: "デザイナー",
         interests: ["美術館", "料理", "映画"], bio: "デモ用の架空プロフィールです。週末は美術館かキッチンにいます。",
-        photos: ["demo:portrait:female:902", "demo:scene:flower:902"],
+        photos: ["demo:portrait:female:look-0", "demo:scene:flower:902"],
       }),
       demoAccount("admin", { role: "admin", nickname: "運営" }),
     ],

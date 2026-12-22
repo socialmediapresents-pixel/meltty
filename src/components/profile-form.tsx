@@ -7,6 +7,7 @@ import { INTERESTS, MAX_BIO, MAX_INTERESTS, MAX_NICKNAME, MAX_PHOTOS, REGIONS } 
 import type { Account } from "@/lib/types";
 import { errorMessage } from "@/lib/use-query";
 import { Photo } from "./photo";
+import { LOOK_COUNT } from "./portrait";
 import { Button, ErrorText, Field } from "./ui";
 
 function toggle(list: string[], item: string, max: number): string[] {
@@ -20,7 +21,7 @@ export function ProfileForm({ me, submitLabel, onSaved }: { me: Account; submitL
   const set = (patch: Partial<typeof form>) => setForm((prev) => ({ ...prev, ...patch }));
   const samples = [...new Set([
     ...me.photos,
-    ...Array.from({ length: 8 }, (_, i) => `demo:portrait:${me.gender}:${910 + i}`),
+    ...Array.from({ length: LOOK_COUNT }, (_, i) => `demo:portrait:${me.gender}:look-${i}`),
     ...["sea", "mountain", "cafe", "city", "flower", "night"].map((s) => `demo:scene:${s}:1`),
   ])];
 
@@ -39,7 +40,7 @@ export function ProfileForm({ me, submitLabel, onSaved }: { me: Account; submitL
     >
       <fieldset>
         <legend className="text-sm font-bold">写真（最大{MAX_PHOTOS}枚）</legend>
-        <p className="mt-1 mb-3 text-xs leading-relaxed text-ink-soft">試作品では実際の写真は使えません。サンプルから選んでください。1枚目がメイン写真になります。</p>
+        <p className="mt-1 mb-3 text-xs leading-relaxed text-ink-soft">試作品では実際の写真は使えません。イラストから選んでください。1枚目がメイン写真になります。</p>
         <div className="grid grid-cols-4 gap-2">
           {samples.map((src, i) => {
             const order = form.photos.indexOf(src);

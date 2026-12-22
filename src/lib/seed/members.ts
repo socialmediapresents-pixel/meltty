@@ -51,7 +51,7 @@ export function createSeedMembers(total = SEED_MEMBER_COUNT): SeedMember[] {
       job: pick(JOBS, random),
       bio: `${pick(OPENINGS, random)}休日は${interests[0]}や${interests[1]}を楽しんでいます。${pick(CLOSINGS, random)}`,
       interests,
-      photos: [`demo:portrait:${gender}:${i}`, `demo:scene:${pick(SCENES, random)}:${i}`, `demo:scene:${pick(SCENES, random)}:${i + 1}`],
+      photos: [`demo:portrait:${gender}:${i}:${2026 - year}`, `demo:scene:${pick(SCENES, random)}:${i}`, `demo:scene:${pick(SCENES, random)}:${i + 1}`],
       createdAt: joined.toISOString(),
     };
   });
