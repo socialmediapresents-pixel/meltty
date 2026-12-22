@@ -12,6 +12,7 @@
   --color-lilac: #f4effe;
   --font-sans: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Noto Sans CJK JP", "Yu Gothic UI", "Meiryo", sans-serif;
   --font-brand: "Cormorant Garamond", "Hiragino Mincho ProN", serif;
+  --font-display: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", "Noto Serif CJK JP", serif;
   --shadow-card: 0 1px 2px rgb(42 34 51 / 0.06), 0 14px 34px -14px rgb(92 45 130 / 0.28);
 }
 
