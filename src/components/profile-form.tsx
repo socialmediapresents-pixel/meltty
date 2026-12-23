@@ -1,21 +1,34 @@
 "use client";
 
-import { Check } from "lucide-react";
+import { Camera, Check } from "lucide-react";
 import { useState } from "react";
 import { AVATAR_IDS, MAX_BIO, MAX_NICKNAME, MAX_TOPICS, TOPICS, TOPIC_IDS, type TopicId } from "@/lib/constants";
 import { getRepository } from "@/lib/data";
+import { toIconPhoto } from "@/lib/photo-file";
 import type { Account, ProfileInput } from "@/lib/types";
 import { errorMessage } from "@/lib/use-query";
 import { Avatar } from "./avatar";
 import { Button, ErrorText, Field } from "./ui";
 
 export function ProfileForm({ me, submitLabel, onSaved }: { me: Account; submitLabel: string; onSaved: () => void }) {
-  const [form, setForm] = useState<ProfileInput>({ nickname: me.nickname, avatar: me.avatar, bio: me.bio, topics: me.topics });
+  const [form, setForm] = useState<ProfileInput>({ nickname: me.nickname, avatar: me.avatar, photo: me.photo ?? null, bio: me.bio, topics: me.topics });
   const [error, setError] = useState("");
   const set = (patch: Partial<ProfileInput>) => setForm((prev) => ({ ...prev, ...patch }));
   const toggle = (topic: TopicId) => {
     if (form.topics.includes(topic)) set({ topics: form.topics.filter((t) => t !== topic) });
     else if (form.topics.length < MAX_TOPICS) set({ topics: [...form.topics, topic] });
+  };
+
+  const choosePhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      set({ photo: await toIconPhoto(file) });
+      setError("");
+    } catch (err) {
+      setError(errorMessage(err));
+    }
   };
 
   return (
@@ -33,7 +46,14 @@ export function ProfileForm({ me, submitLabel, onSaved }: { me: Account; submitL
     >
       <fieldset>
         <legend className="text-sm font-bold">アイコン</legend>
-        <p className="mt-1 mb-3 text-xs text-ink-soft">顔写真は使いません。この中から選んでください。</p>
+        <div className="my-3 flex items-center gap-4">
+          <Avatar id={form.avatar ?? "cloud"} photo={form.photo} className="size-20" />
+          <div className="flex flex-1 flex-col items-start">
+            <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-line px-5 text-sm font-bold has-focus-visible:outline-2 has-focus-visible:outline-violet"><Camera className="size-4 text-violet" />写真を選ぶ<input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={choosePhoto} /></label>
+            {form.photo && <button type="button" onClick={() => set({ photo: null })} className="min-h-11 px-5 text-sm text-ink-soft underline">写真を外す</button>}
+          </div>
+        </div>
+        <p className="mb-4 text-xs leading-relaxed text-ink-soft">風景やペット、好きな物の写真がおすすめです。QRコードや連絡先が写った写真、ほかの人が写った写真は使えません。運営の確認が終わるまで、相手には下の絵のアイコンが表示されます。試作品では、写真はこのブラウザの中だけに保存されます。</p>
         <div className="grid grid-cols-4 justify-items-center gap-y-3">
           {AVATAR_IDS.map((id) => (
             <button key={id} type="button" aria-pressed={form.avatar === id} onClick={() => set({ avatar: id })} className={`rounded-full ${form.avatar === id ? "ring-3 ring-violet ring-offset-2" : ""}`}><Avatar id={id} className="size-15" /></button>

@@ -27,6 +27,7 @@ export default function AdminHome() {
     <>
       <h1 className="sr-only">概要</h1>
       {data.openReports > 0 && <Link href="/admin/reports" className="flex min-h-12 items-center justify-between rounded-2xl bg-blush px-5 text-sm font-bold">未対応の通報が{data.openReports}件あります<span className="text-violet underline">確認する</span></Link>}
+      {data.pendingPhotos > 0 && <Link href="/admin/members" className="flex min-h-12 items-center justify-between rounded-2xl bg-blush px-5 text-sm font-bold">確認待ちの写真が{data.pendingPhotos}件あります<span className="text-violet underline">確認する</span></Link>}
       <div className="grid gap-4 md:grid-cols-2">
         <section className={PANEL}>
           <h2 className="text-sm text-ink-soft">今月の広告収益</h2>

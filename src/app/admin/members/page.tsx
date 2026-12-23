@@ -26,13 +26,20 @@ export default function AdminMembers() {
           <p className="text-sm text-ink-soft">{count(data.total)}人</p>
           <ul className="divide-y divide-line rounded-2xl bg-white px-4">
             {data.rows.map((m) => (
-              <li key={m.id} className="flex items-center gap-3 py-3" data-testid="member-row">
-                <Avatar id={m.avatar} className="size-11" />
+              <li key={m.id} className="flex flex-wrap items-center gap-3 py-3" data-testid="member-row">
+                <Avatar id={m.avatar} photo={m.photo} className="size-11" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-bold">{m.nickname}{m.isDemoAccount && <span className="ml-2 rounded bg-lilac px-1.5 py-0.5 text-[11px] font-normal">ログイン可</span>}{m.status === "suspended" && <span className="ml-2 rounded bg-[#fdeeed] px-1.5 py-0.5 text-[11px] font-normal text-[#8f1d17]">停止中</span>}</p>
                   <p className="mt-0.5 text-xs leading-relaxed text-ink-soft">{m.topics.map((t) => TOPICS[t].label).join("・") || "話題未登録"}／<span className="inline-block">{formatDate(m.createdAt)}登録</span>{m.reportCount > 0 && `・通報${m.reportCount}件`}</p>
                 </div>
                 <Button variant="secondary" compact className="min-w-16 shrink-0" onClick={() => getRepository().setMemberStatus(m.id, m.status === "active" ? "suspended" : "active")}>{m.status === "active" ? "停止" : "再開"}</Button>
+                {m.pendingPhoto && (
+                  <div className="flex basis-full items-center gap-3 rounded-2xl bg-blush p-3">
+                    <Avatar id={m.avatar} photo={m.pendingPhoto} className="size-24" />
+                    <div className="flex-1"><p className="text-xs leading-relaxed">写真の確認待ち。QRコード、連絡先、個人が分かるもの、性的な内容がないか見てください。</p><div className="mt-2 flex gap-2"><Button compact className="flex-1" onClick={() => getRepository().reviewPhoto(m.id, true)}>許可</Button><Button variant="secondary" compact className="flex-1" onClick={() => getRepository().reviewPhoto(m.id, false)}>写真を消す</Button></div></div>
+                  </div>
+                )}
+                {m.photo && <Button variant="quiet" compact className="basis-full" onClick={() => getRepository().reviewPhoto(m.id, false)}>公開中の写真を消す</Button>}
               </li>
             ))}
             {data.rows.length === 0 && <li className="py-6 text-sm text-ink-soft">該当する会員はいません。</li>}

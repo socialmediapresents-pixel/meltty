@@ -14,7 +14,7 @@ export default function Home() {
         <div className="px-6 text-center">
           <Wordmark className="text-7xl" />
           <h1 className="mt-3 font-display text-[25px] leading-snug font-bold">今日のことを、<br />だれかと少し話そう。</h1>
-          <p className="mt-2 text-sm leading-relaxed text-ink-soft">話題を選ぶだけの、1対1のおしゃべり。<br />顔写真も、連絡先の交換もありません。</p>
+          <p className="mt-2 text-sm leading-relaxed text-ink-soft">話題を選ぶだけの、1対1のおしゃべり。<br />性別は聞きません。連絡先の交換もありません。</p>
           <div className="mt-5 space-y-3">
             <Link href="/signup" className={buttonClass("primary", "w-full")}>無料ではじめる</Link>
             <Link href="/login" className={buttonClass("secondary", "w-full")}>ログイン</Link>

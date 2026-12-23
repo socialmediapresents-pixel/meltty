@@ -29,7 +29,7 @@ export type TopicId = keyof typeof TOPICS;
 export const TOPIC_IDS = Object.keys(TOPICS) as TopicId[];
 export const isTopic = (value: string): value is TopicId => Object.hasOwn(TOPICS, value);
 
-/** プロフィールに使うアイコン。顔写真は扱わない */
+/** プロフィールに使うアイコン。写真が確認待ちの間もこれを表示する */
 export const AVATARS = {
   cat: "ねこ", dog: "いぬ", bird: "とり", fish: "さかな", rabbit: "うさぎ", squirrel: "りす", turtle: "かめ", snail: "かたつむり",
   flower: "はな", leaf: "はっぱ", clover: "クローバー", moon: "つき", sun: "たいよう", cloud: "くも", cookie: "クッキー", coffee: "コーヒー",

@@ -34,7 +34,7 @@ function TalkRow({ item: { talk, partner, lastMessage, unread } }: { item: TalkS
   return (
     <li>
       <Link href={`/chat/${talk.id}`} className="flex items-center gap-3 py-3">
-        <Avatar id={partner.avatar} className="size-14" />
+        <Avatar id={partner.avatar} photo={partner.photo} className="size-14" />
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline gap-2"><b className="truncate">{partner.nickname}</b><span className="shrink-0 text-xs text-ink-soft">{TOPICS[talk.topic].label}</span><time className="ml-auto shrink-0 text-xs text-ink-soft">{isToday ? formatTime(at) : formatDate(at)}</time></span>
           <span className="mt-0.5 flex items-center gap-2"><span className={`flex-1 truncate text-sm ${unread ? "font-bold" : "text-ink-soft"}`}>{lastMessage?.body}</span>{unread > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-rose px-1.5 text-[11px] font-bold text-white"><span className="sr-only">未読</span>{unread}</span>}</span>

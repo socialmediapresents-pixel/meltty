@@ -53,7 +53,7 @@ export default function ChatPage() {
       <header className="flex h-14 shrink-0 items-center gap-1 border-b border-line px-2">
         <Link href="/talks" aria-label="戻る" className="grid size-11 place-items-center"><ChevronLeft /></Link>
         <button type="button" onClick={() => setSheet("profile")} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-          <Avatar id={partner.avatar} className="size-9" />
+          <Avatar id={partner.avatar} photo={partner.photo} className="size-9" />
           <h1 className="truncate font-bold">{partner.nickname}<span className="ml-2 text-sm font-normal text-ink-soft">{TOPICS[talk.topic].label}</span></h1>
         </button>
         <button type="button" onClick={() => setSheet("safety")} aria-label="終了・通報・ブロック" className="grid size-11 place-items-center"><Ellipsis /></button>

@@ -6,6 +6,7 @@ import {
 import { findContact, findSplitPhone } from "../contact-guard";
 import { ageOn, dateKey, isDateKey } from "../date";
 import { hash } from "../hash";
+import { isPhotoData } from "../photo-file";
 import { createSeedAds, createSeedStats } from "../seed/ads";
 import { createSeedMembers, type SeedMember } from "../seed/members";
 import type {
@@ -55,7 +56,7 @@ function demoAccount(id: string, patch: Partial<Account>): Account {
   return {
     id, email: `${id}@${DEMO_EMAIL_DOMAIN}`, role: "member", status: "active",
     birthdate: "1996-05-10", ageVerifiedAt: "2026-11-01T00:00:00.000Z", createdAt: "2026-11-01T00:00:00.000Z",
-    nickname: "", avatar: null, bio: "", topics: [], talkCount: 0,
+    nickname: "", avatar: null, photo: null, photoApproved: false, bio: "", topics: [], talkCount: 0,
     ...patch,
   };
 }
@@ -179,7 +180,7 @@ export class LocalRepository implements KoiroRepository {
   private profileOf(db: Db, id: string): PublicProfile | null {
     const m = this.seedById.get(id) ?? db.accounts.find((a) => a.id === id && a.role === "member");
     if (!m) return null;
-    return { id: m.id, nickname: m.nickname, avatar: m.avatar ?? "cloud", bio: m.bio, topics: m.topics };
+    return { id: m.id, nickname: m.nickname, avatar: m.avatar ?? "cloud", photo: "photo" in m && m.photoApproved ? m.photo : null, bio: m.bio, topics: m.topics };
   }
 
   private statusOf(db: Db, id: string): MemberStatus {
@@ -258,13 +259,15 @@ export class LocalRepository implements KoiroRepository {
     const nickname = this.checkNickname(input.nickname);
     const bio = input.bio.trim();
     if (!input.avatar || !Object.hasOwn(AVATARS, input.avatar)) throw new AppError("アイコンを選んでください。");
+    if (input.photo && !isPhotoData(input.photo)) throw new AppError("この写真は使えません。別の写真を選んでください。");
     if (bio.length > MAX_BIO) throw new AppError(`ひとことは${MAX_BIO}文字以内で入力してください。`);
     rejectContact(findContact(bio));
     if (input.topics.length > MAX_TOPICS || !input.topics.every(isTopic)) throw new AppError(`好きな話題は${MAX_TOPICS}個まで選べます。`);
     this.write((db) => {
       const me = this.accountOf(db);
       if (!me.ageVerifiedAt) throw new AppError("先に年齢確認を完了してください。");
-      Object.assign(me, { nickname, bio, avatar: input.avatar, topics: input.topics });
+      if (input.photo !== me.photo) me.photoApproved = false;
+      Object.assign(me, { nickname, bio, avatar: input.avatar, photo: input.photo, topics: input.topics });
     });
   }
 
@@ -458,6 +461,7 @@ export class LocalRepository implements KoiroRepository {
     const months = [...new Set([...db.adStats.map((s) => s.date.slice(0, 7)), month])].sort().reverse();
     return {
       members: people.length,
+      pendingPhotos: db.accounts.filter((a) => a.role === "member" && a.photo && !a.photoApproved).length,
       activeMembers: people.filter((p) => this.statusOf(db, p.id) === "active").length,
       newThisMonth: people.filter((p) => dateKey(new Date(p.createdAt)).startsWith(month)).length,
       talks: db.talks.filter((t) => !t.closedAt).length,
@@ -487,6 +491,7 @@ export class LocalRepository implements KoiroRepository {
         status: this.statusOf(db, m.id),
         createdAt: m.createdAt,
         isDemoAccount: accountIds.has(m.id),
+        pendingPhoto: "photo" in m && !m.photoApproved ? (m.photo ?? null) : null,
         reportCount: db.reports.filter((r) => r.targetId === m.id).length,
       }),
     );
@@ -507,6 +512,16 @@ export class LocalRepository implements KoiroRepository {
     this.write((db) => {
       this.requireAdmin(db);
       this.applyStatus(db, memberId, status);
+    });
+  }
+
+  async reviewPhoto(memberId: string, approve: boolean) {
+    this.write((db) => {
+      this.requireAdmin(db);
+      const account = db.accounts.find((a) => a.id === memberId);
+      if (!account?.photo) throw new AppError("写真が見つかりません。");
+      account.photoApproved = approve;
+      if (!approve) account.photo = null;
     });
   }
 

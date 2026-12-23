@@ -2,11 +2,13 @@ import type { AvatarId, TopicId } from "./constants";
 
 export type MemberStatus = "active" | "suspended";
 
-/** 他の会員に見せてよい情報だけ。性別・年齢・地域・顔写真は聞かないか、見せない。 */
+/** 他の会員に見せてよい情報だけ。性別・年齢・地域は聞かないか、見せない。 */
 export interface PublicProfile {
   id: string;
   nickname: string;
   avatar: AvatarId;
+  /** 運営が確認した写真だけ。なければ avatar を表示する */
+  photo: string | null;
   bio: string;
   topics: TopicId[];
 }
@@ -15,6 +17,8 @@ export interface ProfileInput {
   nickname: string;
   /** 未登録の間は null */
   avatar: AvatarId | null;
+  /** アイコンにする写真。なければ null */
+  photo: string | null;
   bio: string;
   topics: TopicId[];
 }
@@ -28,6 +32,8 @@ export interface Account extends ProfileInput {
   birthdate: string | null;
   ageVerifiedAt: string | null;
   createdAt: string;
+  /** 運営が写真を確認したか。写真を変えると false に戻る */
+  photoApproved: boolean;
   /** これまでに始めたトークの数。広告を出す間隔に使う */
   talkCount: number;
 }
@@ -140,5 +146,7 @@ export interface MemberRow extends PublicProfile {
   status: MemberStatus;
   createdAt: string;
   isDemoAccount: boolean;
+  /** 確認待ちの写真 */
+  pendingPhoto: string | null;
   reportCount: number;
 }

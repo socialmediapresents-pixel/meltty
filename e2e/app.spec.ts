@@ -167,3 +167,24 @@ test("会員は管理画面を開けず、画面は横にはみ出さない", as
   }
   expect(errors).toEqual([]);
 });
+
+test("アイコンに写真を選ぶと確認中になり、管理画面で許可できる", async ({ page }) => {
+  await login(page, "会員A");
+  await page.goto("/me/edit");
+  await page.getByLabel("写真を選ぶ").setInputFiles("public/icon-512.png");
+  await expect(page.getByRole("img", { name: "写真のアイコン" })).toBeVisible();
+  await page.getByRole("button", { name: "保存する" }).click();
+  await expect(page.getByText("写真は確認中")).toBeVisible();
+  await page.getByRole("button", { name: "ログアウト" }).click();
+  await expect(page).toHaveURL(/login/);
+  await login(page, "管理者");
+  await page.getByRole("link", { name: /確認待ちの写真が1件/ }).click();
+  await page.getByRole("button", { name: "許可" }).click();
+  await expect(page.getByRole("button", { name: "公開中の写真を消す" })).toHaveCount(1);
+  await page.getByRole("button", { name: "ログアウト" }).click();
+  await expect(page).toHaveURL(/login/);
+  await login(page, "会員A");
+  await page.goto("/me");
+  await expect(page.getByRole("img", { name: "写真のアイコン" })).toBeVisible();
+  await expect(page.getByText("写真は確認中")).toHaveCount(0);
+});

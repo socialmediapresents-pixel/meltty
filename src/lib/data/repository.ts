@@ -29,6 +29,7 @@ export interface MemberQuery {
 export interface AdminOverview {
   members: number;
   activeMembers: number;
+  pendingPhotos: number;
   newThisMonth: number;
   talks: number;
   openReports: number;
@@ -73,6 +74,8 @@ export interface KoiroRepository {
   getOverview(): Promise<AdminOverview>;
   listMembers(query: MemberQuery): Promise<{ rows: MemberRow[]; total: number; pageSize: number }>;
   setMemberStatus(memberId: string, status: MemberStatus): Promise<void>;
+  /** 写真を許可するか、消す */
+  reviewPhoto(memberId: string, approve: boolean): Promise<void>;
   listReports(): Promise<ReportView[]>;
   resolveReport(reportId: string, result: "suspended" | "dismissed"): Promise<void>;
   listAds(): Promise<AdPerformance[]>;

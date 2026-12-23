@@ -40,6 +40,9 @@ create table profiles (
   id uuid primary key references accounts (id) on delete cascade,
   nickname text not null check (char_length(nickname) between 1 and 12 and not has_contact(nickname)),
   avatar text not null check (char_length(avatar) between 1 and 20),
+  -- 非公開ストレージ上の場所。運営が許可するまで、ほかの会員には返さない
+  photo_path text check (char_length(photo_path) <= 200),
+  photo_approved boolean not null default false,
   bio text not null default '' check (char_length(bio) <= 60 and not has_contact(bio)),
   topics text[] not null default '{}' check (cardinality(topics) <= 5)
 );
@@ -211,14 +214,33 @@ $$;
 
 -- いま話している相手のプロフィール
 create function talk_partners()
-returns table (talk_id uuid, topic text, id uuid, nickname text, avatar text, bio text, topics text[])
+returns table (talk_id uuid, topic text, id uuid, nickname text, avatar text, photo_path text, bio text, topics text[])
 language sql stable security definer set search_path = '' as $$
-  select m.id, m.topic, p.id, p.nickname, p.avatar, p.bio, p.topics
+  select m.id, m.topic, p.id, p.nickname, p.avatar, case when p.photo_approved then p.photo_path end, p.bio, p.topics
   from public.talks m
   join public.profiles p on p.id = case when m.user_a = (select auth.uid()) then m.user_b else m.user_a end
   join public.accounts a on a.id = p.id
   where (select auth.uid()) in (m.user_a, m.user_b) and m.closed_at is null and a.status = 'active' and public.is_verified_member()
 $$;
+
+-- 写真を差し替えたら、もう一度確認待ちにする
+create function reset_photo_approval() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if new.photo_path is distinct from old.photo_path then new.photo_approved := false; end if;
+  return new;
+end $$;
+create trigger profiles_reset_photo before update on profiles for each row execute function reset_photo_approval();
+
+-- 運営だけが、写真を許可するか消す。確認した写真と違うものに替わっていたら何もしない
+create function review_photo(member uuid, seen_path text, approve boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_admin() then raise exception 'not allowed' using errcode = '42501'; end if;
+  if approve then update public.profiles set photo_approved = true where id = member and photo_path = seen_path;
+  else update public.profiles set photo_path = null where id = member and photo_path = seen_path;
+  end if;
+end $$;
 
 create function close_talk_on_block() returns trigger
 language plpgsql security definer set search_path = '' as $$
@@ -277,11 +299,11 @@ alter table ad_daily_stats enable row level security;
 -- 既定の権限をいったん外し、必要なものだけ与える
 revoke all on all tables in schema public from anon, authenticated;
 revoke execute on all functions in schema public from public, anon, authenticated;
-grant execute on function is_admin, is_verified_member, has_contact, can_chat, start_talk, leave_queue, end_talk, mark_read, talk_partners, withdraw, record_ad_event to authenticated;
+grant execute on function is_admin, is_verified_member, has_contact, can_chat, start_talk, leave_queue, end_talk, mark_read, talk_partners, review_photo, withdraw, record_ad_event to authenticated;
 
 grant select on accounts, profiles, talk_queue, talks, messages, blocks, reports, ads, ad_daily_stats to authenticated;
 grant update (status) on accounts to authenticated;
-grant insert (id, nickname, avatar, bio, topics), update (nickname, avatar, bio, topics) on profiles to authenticated;
+grant insert (id, nickname, avatar, photo_path, bio, topics), update (nickname, avatar, photo_path, bio, topics) on profiles to authenticated;
 grant insert (talk_id, sender_id, body) on messages to authenticated;
 grant insert (from_id, to_id), delete on blocks to authenticated;
 grant insert (reporter_id, target_id, reason, detail), update (status) on reports to authenticated;

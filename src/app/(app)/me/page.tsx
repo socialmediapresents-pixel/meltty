@@ -28,8 +28,8 @@ export default function MyPage() {
       <PageHeader title="マイページ" />
       <div className="flex-1 space-y-6 overflow-y-auto px-4 pt-2 pb-6">
         <section className="flex items-center gap-4">
-          <Avatar id={me.avatar} className="size-20" />
-          <div className="min-w-0"><h2 className="text-xl font-bold">{me.nickname}</h2>{me.bio && <p className="mt-1 text-sm">{me.bio}</p>}<p className="mt-1 text-xs text-ink-soft">年齢確認済み（デモ）</p></div>
+          <Avatar id={me.avatar} photo={me.photo} className="size-20" />
+          <div className="min-w-0"><h2 className="text-xl font-bold">{me.nickname}</h2>{me.bio && <p className="mt-1 text-sm">{me.bio}</p>}<p className="mt-1 text-xs text-ink-soft">年齢確認済み（デモ）{me.photo && !me.photoApproved && "・写真は確認中"}</p></div>
         </section>
         <SponsorAd slot={1} />
         <nav aria-label="設定" className="divide-y divide-line">

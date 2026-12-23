@@ -5,7 +5,7 @@ import { createSeedMembers } from "@/lib/seed/members";
 import type { ProfileInput } from "@/lib/types";
 
 const NOW = new Date("2026-12-21T03:00:00Z");
-const PROFILE: ProfileInput = { nickname: "テスト", avatar: "cat", bio: "", topics: ["movie", "travel"] };
+const PROFILE: ProfileInput = { nickname: "テスト", avatar: "cat", photo: null, bio: "", topics: ["movie", "travel"] };
 
 class MemoryStorage {
   data = new Map<string, string>();
@@ -78,6 +78,32 @@ describe("登録と年齢確認", () => {
   });
 });
 
+describe("アイコンの写真", () => {
+  const PHOTO = "data:image/jpeg;base64,AAAA";
+  it("運営が許可するまで相手に見えず、差し替えると確認待ちに戻る", async () => {
+    const { ken, talkId } = await pair();
+    const seen = async () => {
+      await login("hana");
+      return (await repo.getTalk(talkId))!.partner.photo;
+    };
+    await expect(repo.saveProfile({ ...PROFILE, photo: "https://example.com/a.jpg" })).rejects.toThrow("写真");
+    await repo.saveProfile({ ...PROFILE, photo: PHOTO });
+    await expect(repo.reviewPhoto(ken, true)).rejects.toThrow("管理者だけ");
+    expect(await seen()).toBeNull();
+    await login("admin");
+    expect((await repo.listMembers({ text: ken, status: "all", page: 0 })).rows[0]).toMatchObject({ photo: null, pendingPhoto: PHOTO });
+    await repo.reviewPhoto(ken, true);
+    expect(await seen()).toBe(PHOTO);
+    await login("ken");
+    await repo.saveProfile({ ...PROFILE, photo: `${PHOTO}BBBB` });
+    expect(await seen()).toBeNull();
+    await login("admin");
+    await repo.reviewPhoto(ken, false);
+    await login("ken");
+    expect((await repo.getMe())!.photo).toBeNull();
+  });
+});
+
 describe("トーク", () => {
   it("話題を選ぶと、その話題が好きな1人とつながる。同じ人とは二度つながらない", async () => {
     await login("demo-a");
@@ -86,7 +112,7 @@ describe("トーク", () => {
       const { talk } = await repo.startTalk("movie");
       const detail = (await repo.getTalk(talk.id))!;
       expect(detail.partner.topics).toContain("movie");
-      expect(Object.keys(detail.partner).sort()).toEqual(["avatar", "bio", "id", "nickname", "topics"]);
+      expect(Object.keys(detail.partner).sort()).toEqual(["avatar", "bio", "id", "nickname", "photo", "topics"]);
       expect(detail.messages[0]?.body).toBe(TOPICS.movie.opener);
       expect(met).not.toContain(detail.partner.id);
       met.add(detail.partner.id);

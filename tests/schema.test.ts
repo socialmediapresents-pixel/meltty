@@ -50,7 +50,7 @@ describe("Supabase 用スキーマ", () => {
     const elapsed = performance.now() - started;
     expect(row?.t).toBeTruthy();
     const [partner] = await as(TARO, "select * from talk_partners()");
-    expect(Object.keys(partner!).sort()).toEqual(["avatar", "bio", "id", "nickname", "talk_id", "topic", "topics"]);
+    expect(Object.keys(partner!).sort()).toEqual(["avatar", "bio", "id", "nickname", "photo_path", "talk_id", "topic", "topics"]);
     console.info(`相手決め: ${elapsed.toFixed(0)}ms / 50,000人待ち`);
     expect(elapsed).toBeLessThan(1000);
   });
@@ -69,6 +69,19 @@ describe("Supabase 用スキーマ", () => {
     expect(await as(HANA, "select * from messages")).toHaveLength(1 + HARMLESS.length);
     expect(await as(TARO, "select * from messages")).toHaveLength(0);
     expect((await as(HANA, "select * from talk_partners()"))[0]).toMatchObject({ nickname: "けん", topic: "movie" });
+
+    // 写真は、運営が許可するまで相手に返らない。差し替えると確認待ちに戻る
+    const seen = async () => (await as<{ photo_path: string | null }>(HANA, "select * from talk_partners()"))[0]!.photo_path;
+    await as(KEN, "update profiles set photo_path = 'a.jpg' where id = $1", [KEN]);
+    expect(await seen()).toBeNull();
+    await expect(as(KEN, "update profiles set photo_approved = true where id = $1", [KEN])).rejects.toThrow();
+    await expect(as(KEN, "select review_photo($1, 'a.jpg', true)", [KEN])).rejects.toThrow();
+    await as(ADMIN, "select review_photo($1, 'old.jpg', true)", [KEN]);
+    expect(await seen()).toBeNull();
+    await as(ADMIN, "select review_photo($1, 'a.jpg', true)", [KEN]);
+    expect(await seen()).toBe("a.jpg");
+    await as(KEN, "update profiles set photo_path = 'b.jpg' where id = $1", [KEN]);
+    expect(await seen()).toBeNull();
 
     await as(HANA, "insert into blocks (from_id, to_id) values ($1, $2)", [HANA, KEN]);
     await expect(send(KEN)).rejects.toThrow();
