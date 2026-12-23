@@ -52,10 +52,10 @@ test("話題を選ぶと1対1で話せて、返信が届く。連絡先は送れ
   await expect(page.getByText("オムライスです")).toBeVisible();
   await expect(page.getByRole("listitem")).toHaveCount(3, { timeout: 6000 });
 
-  for (const contact of ["090-1234-5678", "LINE教えて", "https://example.com"]) {
+  for (const [contact, reason] of [["090-1234-5678", "連絡先は送れません"], ["LINEの話", "禁止用語"], ["https://example.com", "連絡先は送れません"]] as const) {
     await input.fill(contact);
     await page.getByRole("button", { name: "送信" }).click();
-    await expect(page.getByRole("alert").filter({ hasText: "連絡先は送れません" })).toBeVisible();
+    await expect(page.getByRole("alert").filter({ hasText: reason })).toBeVisible();
     await expect(input).toHaveValue(contact);
   }
   await expect(page.getByRole("listitem")).toHaveCount(3);

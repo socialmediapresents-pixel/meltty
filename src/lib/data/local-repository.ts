@@ -46,7 +46,9 @@ const REPLIES = [
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
 function rejectContact(found: string | null) {
-  if (found) throw new AppError(`連絡先は送れません（${found}と判断しました）。Koiroの中だけでお話しください。`);
+  if (found) throw new AppError(found === "禁止用語"
+    ? "「LINE」「連絡先」などの禁止用語は送れません。連絡先の交換はできません。"
+    : `連絡先は送れません（${found}と判断しました）。Koiroの中だけでお話しください。`);
 }
 
 function demoAccount(id: string, patch: Partial<Account>): Account {

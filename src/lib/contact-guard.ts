@@ -7,11 +7,14 @@ const SEP = "[\\s\\-‐-―ー−().・_/]*";
 const PHONE = new RegExp(`(^|[^0-9])(\\+?81|0)(${SEP}[0-9]){9,10}(?!${SEP}[0-9])`);
 const URL_LIKE = /https?:\/\/|www\.|[a-z0-9-]{2,}\.(com|net|org|jp|me|io|gg|link|app|tv|co|info|page)([^a-z]|$)/;
 const HANDLE = /@\s*[a-z0-9_.-]{3,}|(^|[^a-z])id\s*(は|:|=)\s*[a-z0-9_.-]{4,}/;
-const SNS =
-  "((^|[^a-z])(line|insta|instagram|kakao|kakaotalk|telegram|discord|twitter|tiktok|skype|whatsapp|snapchat)(?![a-z])|(^|[^ァ-ヶー])(ライン(?!ナップ)|インスタ|カカオトーク|テレグラム|ディスコード|ツイッター|ティックトック|スカイプ)|(^|[^ぁ-ん])らいん)";
-const EXCHANGE = "(id(?![a-z])|教え|おしえ|交換|こうかん|追加|送|アカウント|垢|qr|つなが|繋が|検索)";
-const SNS_CONTACT = new RegExp(`${SNS}.{0,10}${EXCHANGE}|${EXCHANGE}.{0,6}${SNS}`);
-const ASKING = /(連絡先|電話番号|携帯番号|メアド|メールアドレス).{0,4}(交換|教え|送|知りたい)(?!ない|ません|られ|[はがも]?(禁止|だめ|ダメ|なし|できな|できま))/;
+/** 前後の文に関係なく、入っているだけで送れない言葉。「オンライン」「合格ライン」などは通す */
+const BANNED = new RegExp([
+  "連\\s*絡\\s*先|電話番号|携帯番号|けーばん|メアド|メールアドレス|カカオトーク|カカトーク",
+  "(^|[^a-z])(l[\\s._-]*i[\\s._-]*n[\\s._-]*e|insta|instagram|kakao|kakaotalk|telegram|discord|twitter|tiktok|skype|whatsapp|snapchat)(?![a-z])",
+  "(^|[^ァ-ヶー格界準低岸産])(ライン(?!ナップ)|インスタ(?!ント)|テレグラム|ディスコード|ツイッター|ティックトック|スカイプ)",
+  "(^|[^ぁ-ん]|[のはでも])らいん",
+  "(^|[^a-z])(id|アカウント|垢)(を|の)?(交換|教え)",
+].join("|"));
 
 const normalize = (text: string) => text.normalize("NFKC").toLowerCase();
 const KANJI = "〇一二三四五六七八九";
@@ -24,8 +27,7 @@ export function findContact(text: string): string | null {
   if (PHONE.test(toDigits(text))) return "電話番号";
   if (URL_LIKE.test(plain)) return "URL";
   if (HANDLE.test(plain)) return "メールアドレスやID";
-  if (SNS_CONTACT.test(plain)) return "SNSの連絡先";
-  if (ASKING.test(plain)) return "連絡先の交換";
+  if (BANNED.test(plain)) return "禁止用語";
   return null;
 }
 

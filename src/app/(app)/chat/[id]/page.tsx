@@ -59,7 +59,7 @@ export default function ChatPage() {
         <button type="button" onClick={() => setSheet("safety")} aria-label="終了・通報・ブロック" className="grid size-11 place-items-center"><Ellipsis /></button>
       </header>
       <div className="flex-1 overflow-y-auto bg-mist px-4 py-4">
-        <p className="mb-5 text-center text-xs leading-relaxed text-ink-soft">連絡先の交換と、会う約束は禁止です。<br />誘われたら、返信せずに通報してください。</p>
+        <p className="mb-5 text-center text-xs leading-relaxed text-ink-soft">連絡先の交換と、会う約束は禁止です。<br />「LINE」「連絡先」などの言葉は送れません。<br />誘われたら、返信せずに通報してください。</p>
         <ol className="space-y-3" aria-live="polite">
           {messages.map((m) => {
             const mine = m.senderId !== partner.id;

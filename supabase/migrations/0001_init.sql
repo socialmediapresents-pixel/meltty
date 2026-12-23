@@ -29,7 +29,10 @@ language sql immutable set search_path = '' as $$
     digits ~ '(^|[^0-9])(\+?81|0)([[:space:]\-‐-―ー−().・_/]*[0-9]){9,10}(?![[:space:]\-‐-―ー−().・_/]*[0-9])'
     or plain ~ 'https?://|www\.|[a-z0-9-]{2,}\.(com|net|org|jp|me|io|gg|link|app|tv|co|info|page)([^a-z]|$)'
     or plain ~ '@\s*[a-z0-9_.-]{3,}|(^|[^a-z])id\s*(は|:|=)\s*[a-z0-9_.-]{4,}'
-    or plain ~ '((^|[^a-z])(line|insta|instagram|kakao|kakaotalk|telegram|discord|twitter|tiktok|skype|whatsapp|snapchat)(?![a-z])|(^|[^ァ-ヶー])(ライン(?!ナップ)|インスタ|カカオトーク|テレグラム|ディスコード|ツイッター|スカイプ)).{0,10}(id(?![a-z])|教え|交換|追加|送|アカウント|垢|qr|つなが|繋が|検索)'
+    or plain ~ '連\s*絡\s*先|電話番号|携帯番号|けーばん|メアド|メールアドレス|カカオトーク|カカトーク'
+    or plain ~ '(^|[^a-z])(l[\s._-]*i[\s._-]*n[\s._-]*e|insta|instagram|kakao|kakaotalk|telegram|discord|twitter|tiktok|skype|whatsapp|snapchat)(?![a-z])'
+    or plain ~ '(^|[^ァ-ヶー格界準低岸産])(ライン(?!ナップ)|インスタ(?!ント)|テレグラム|ディスコード|ツイッター|ティックトック|スカイプ)'
+    or plain ~ '(^|[^ぁ-ん]|[のはでも])らいん|(^|[^a-z])(id|アカウント|垢)(を|の)?(交換|教え)'
   from n
 $$;
 
