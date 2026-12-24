@@ -16,6 +16,11 @@ export async function pushState(): Promise<PushState> {
   return Notification.permission === "granted" && (await currentSubscription()) ? "on" : "off";
 }
 
+// ログアウトすると端末の登録は外れる。オンにしていた人がログインし直したら、押し直さなくても元に戻す
+const WANTED = "koiro-push";
+/** 自動でオンに戻したことを、画面の案内に伝える */
+export const PUSH_CHANGED = "koiro-push-changed";
+
 async function save(subscription: PushSubscription) {
   const { endpoint, keys } = subscription.toJSON();
   if (!endpoint || !keys?.p256dh || !keys.auth) throw new AppError("この端末では、通知を受け取れませんでした。");
@@ -43,11 +48,13 @@ export async function enablePush(): Promise<PushState> {
     await subscription.unsubscribe();
     throw e;
   }
+  localStorage.setItem(WANTED, "1");
   return "on";
 }
 
 export async function disablePush() {
   if (IS_APP) return (await import("./push-native")).disableNative();
+  localStorage.removeItem(WANTED);
   const subscription = await currentSubscription();
   if (!subscription) return;
   await getRepository().removePush(subscription.endpoint);
@@ -59,6 +66,10 @@ export async function syncPush() {
   if (IS_APP) return (await import("./push-native")).syncNative();
   const subscription = await currentSubscription();
   if (subscription) await save(subscription);
+  else if (localStorage.getItem(WANTED) && Notification.permission === "granted") {
+    await enablePush();
+    window.dispatchEvent(new Event(PUSH_CHANGED));
+  }
 }
 
 /** 受け取る部品（public/sw.js）に、いま見ている画面を答える。見ているトークの通知を鳴らさないため */

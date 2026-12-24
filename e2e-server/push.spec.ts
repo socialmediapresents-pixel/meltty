@@ -55,5 +55,21 @@ test("通知をオンにでき、受け取ると表示され、ログアウト�
   await page.getByRole("button", { name: "ログアウト" }).click();
   await expect(page).toHaveURL(/\/login/);
   expect(await devices()).toBe(0);
+
+  // オンにしていた端末は、ログインし直すと自動で戻る。管理者は管理画面で受け取る
+  await admin.from("accounts").update({ role: "admin" }).eq("id", id).throwOnError();
+  await page.getByLabel("メールアドレス").fill(email);
+  await page.getByLabel("パスワード", { exact: true }).fill("koiro-test-password");
+  await page.getByRole("button", { name: "ログイン" }).click();
+  await expect(page).toHaveURL(/\/admin$/);
+  await expect.poll(devices).toBe(1);
+  await expect(page.getByRole("link", { name: "通知をオンにする" })).toHaveCount(0);
+  await page.getByRole("link", { name: "通知", exact: true }).click();
+  await expect(page.getByText("新しい通報が届いた")).toBeVisible();
+  await page.getByRole("button", { name: "通知をオフにする" }).click();
+  await expect(page.getByRole("button", { name: "通知をオンにする" })).toBeVisible();
+  expect(await devices()).toBe(0);
+  await page.getByRole("link", { name: "概要" }).click();
+  await expect(page.getByRole("link", { name: "通知をオンにする" })).toBeVisible();
   await admin.auth.admin.deleteUser(id);
 });

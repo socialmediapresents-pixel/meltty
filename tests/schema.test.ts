@@ -376,4 +376,38 @@ describe("Supabase 用スキーマ", () => {
     expect((await db.query<{ n: number }>("select count(*)::int n from accounts")).rows[0]!.n).toBe(before - 2); // 3か月前に登録した17歳の MINOR も消える
     expect((await db.query("select 1 from accounts where id = any($1)", [[young, MINOR]])).rows).toHaveLength(0);
   });
+
+  it("新しい通報と確認待ちの写真を、運営の端末だけに知らせる", async () => {
+    const sql = (name: string) => readFileSync(new URL(`../supabase/migrations/${name}.sql`, import.meta.url), "utf8");
+    // 通知を送る部品（pg_net）の代わりに、送るはずだった内容を表に残す
+    await db.exec(`
+      create role service_role; create schema net; create schema extensions;
+      create table net.sent (body jsonb);
+      create function net.http_post(url text, body jsonb, headers jsonb) returns void language sql as $$ insert into net.sent values (body) $$;
+      create function extensions.gen_random_bytes(n int) returns bytea language sql as $$ select decode(repeat('ab', n), 'hex') $$;
+    `);
+    await db.exec(sql("0003_push").replace(/create extension.*pg_net.*;/, ""));
+    await db.exec(sql("0004_app_push"));
+    await db.exec(sql("0008_staff_push"));
+    const [STAFF_MEMBER, WRITER, OTHER] = [id(20), id(21), id(22)] as const;
+    const key = ["B".repeat(87), "A".repeat(22)];
+    const save = (user: string) => as(user, "select save_push($1, $2, $3)", [`https://web.push.apple.com/${user}`, ...key]);
+    await db.exec(`update push_config set url = 'http://push', public_key = 'k'; update accounts set staff_alerts = true where id = '${STAFF_MEMBER}'`);
+    for (const user of [ADMIN, STAFF_MEMBER, WRITER, OTHER]) await save(user);
+    expect(await as(ADMIN, "select push_public_key() k")).toEqual([{ k: "k" }]);
+    const sent = async (work: () => Promise<unknown>) => {
+      await db.exec("delete from net.sent");
+      await work();
+      return (await db.query<{ body: { member: string; path: string } }>("select body from net.sent")).rows.map(({ body }) => [body.member, body.path]).sort();
+    };
+    const staff = (path: string) => [[STAFF_MEMBER, path], [ADMIN, path]];
+    expect(await sent(() => db.query("insert into reports (reporter_id, target_id, reason) values ($1, $2, 'other')", [OTHER, WRITER]))).toEqual(staff("/admin/reports"));
+    expect(await sent(() => db.query("update profiles set photo_path = $1 || '/a.jpg' where id = $1::text::uuid", [WRITER]))).toEqual(staff("/admin/photos"));
+    expect(await sent(() => db.query("update profiles set photo_approved = true, bio = 'こんにちは' where id = $1", [WRITER]))).toEqual([]);
+    expect(await sent(() => db.query("insert into threads (topic, title, body, author_id) values ('chat', '写真なし', 'こんにちは', $1)", [WRITER]))).toEqual([]);
+    expect(await sent(() => db.query("insert into threads (topic, title, body, author_id, photo_path) values ('chat', '写真あり', 'こんにちは', $1::text::uuid, $1 || '/b.jpg')", [WRITER]))).toEqual(staff("/admin/photos"));
+    await expect(as(OTHER, "select notify_staff('x', '/')")).rejects.toThrow("permission denied");
+    await expect(as(OTHER, "update accounts set staff_alerts = true where id = $1", [OTHER])).rejects.toThrow("permission denied");
+    await expect(save(MINOR)).rejects.toThrow();
+  });
 });

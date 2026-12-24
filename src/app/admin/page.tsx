@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { PushInvite } from "@/components/push-settings";
 import { RevenueChart } from "@/components/revenue-chart";
 import { Loading } from "@/components/ui";
 import { count, ctr, yen } from "@/lib/ads";
@@ -27,6 +28,7 @@ export default function AdminHome() {
   return (
     <>
       <h1 className="sr-only">概要</h1>
+      <PushInvite href="/admin/notifications">この端末は、まだ通知を受け取れません。オンにすると、通報や確認待ちの写真が届いたときに分かります。</PushInvite>
       {data.openReports > 0 && <Link href="/admin/reports" className="flex min-h-12 items-center justify-between rounded-2xl bg-blush px-5 text-sm font-bold">未対応の通報が{data.openReports}件あります<span className="text-violet underline">確認する</span></Link>}
       {data.pendingPhotos > 0 && <Link href="/admin/photos" className="flex min-h-12 items-center justify-between rounded-2xl bg-blush px-5 text-sm font-bold">確認待ちの写真が{data.pendingPhotos}件あります<span className="text-violet underline">確認する</span></Link>}
       <div className="grid gap-4 md:grid-cols-2">

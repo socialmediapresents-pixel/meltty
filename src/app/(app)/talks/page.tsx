@@ -1,16 +1,15 @@
 "use client";
 
-import { Bell } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { SponsorAd } from "@/components/ads";
 import { Avatar } from "@/components/avatar";
 import { AnswerButtons, MemberSheet, useAnswer } from "@/components/member-sheet";
+import { PushInvite } from "@/components/push-settings";
 import { ErrorText, Loading, PageHeader, buttonClass } from "@/components/ui";
-import { IS_DEMO, TOPICS } from "@/lib/constants";
+import { TOPICS } from "@/lib/constants";
 import { getRepository } from "@/lib/data";
 import { dateKey, formatAgo, formatDate, formatTime } from "@/lib/date";
-import { pushState } from "@/lib/push";
 import type { PublicProfile, RequestView, TalkSummary } from "@/lib/types";
 import { errorMessage, useQuery } from "@/lib/use-query";
 import { detailPath } from "@/lib/paths";
@@ -21,10 +20,6 @@ export default function TalksPage() {
   const [selected, setSelected] = useState<PublicProfile | null>(null);
   const [cancelError, setCancelError] = useState("");
   const { answer, error, adSheet } = useAnswer();
-  const [canNotify, setCanNotify] = useState(false);
-  useEffect(() => {
-    if (!IS_DEMO) void pushState().then((state) => setCanNotify(state === "off" || state === "install"));
-  }, []);
   if (!talks || !requests) return <Loading />;
   const { received, sent } = requests;
   const cancel = (id: string) => getRepository().cancelRequest(id).then(() => setCancelError(""), (e) => setCancelError(errorMessage(e)));
@@ -33,12 +28,7 @@ export default function TalksPage() {
       <PageHeader title="トーク" />
       <div className="flex-1 space-y-6 overflow-y-auto px-4 pt-1 pb-6">
         <ErrorText>{error || cancelError}</ErrorText>
-        {canNotify && (
-          <section aria-label="お知らせ通知" className="rounded-2xl bg-mist p-4">
-            <p className="flex items-start gap-3 text-sm leading-relaxed"><Bell aria-hidden className="mt-0.5 size-5 shrink-0 text-violet" />この端末は、まだ通知を受け取れません。オンにすると、トークが届いたときに分かります。</p>
-            <Link href="/me/notifications" className={buttonClass("secondary", "mt-3 w-full")}>通知をオンにする</Link>
-          </section>
-        )}
+        <PushInvite href="/me/notifications">この端末は、まだ通知を受け取れません。オンにすると、トークが届いたときに分かります。</PushInvite>
         {received.length > 0 && (
           <section aria-label="届いた申し込み">
             <h2 className="mb-2 font-bold">届いた申し込み</h2>

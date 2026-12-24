@@ -6,10 +6,11 @@ import { useEffect } from "react";
 import { Loading, Wordmark } from "@/components/ui";
 import { ADS_ENABLED, IS_DEMO } from "@/lib/constants";
 import { getRepository } from "@/lib/data";
+import { answerWhere, syncPush } from "@/lib/push";
 import { nextStep } from "@/lib/next-step";
 import { useQuery } from "@/lib/use-query";
 
-const TABS = [["/admin", "概要"], ["/admin/members", "会員"], ["/admin/photos", "写真"], ["/admin/reports", "通報"], ...(ADS_ENABLED ? [["/admin/ads", "広告"] as const] : [])] as const;
+const TABS = [["/admin", "概要"], ["/admin/members", "会員"], ["/admin/photos", "写真"], ["/admin/reports", "通報"], ...(IS_DEMO ? [] : [["/admin/notifications", "通知"] as const]), ...(ADS_ENABLED ? [["/admin/ads", "広告"] as const] : [])] as const;
 
 /** 表示の出し分け。データの権限確認は保存先（リポジトリ）側でも行う */
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -20,6 +21,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   useEffect(() => {
     if (target && target !== "/admin") router.replace(target);
   }, [target, router]);
+  useEffect(() => {
+    if (target === "/admin") syncPush().catch(() => undefined);
+  }, [target]);
+  useEffect(answerWhere, []);
   if (target !== "/admin") return <div className="flex h-dvh"><Loading /></div>;
   return (
     <div className="min-h-dvh pt-[env(safe-area-inset-top)]">
