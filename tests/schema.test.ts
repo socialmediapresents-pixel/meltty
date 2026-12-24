@@ -153,6 +153,26 @@ describe("Supabase 用スキーマ", () => {
     expect(await as(TARO, "select id from threads")).toHaveLength(BOARD_OK.length - 1);
   });
 
+  it("無料は1日にトーク3人・写真3枚まで。契約は自分では書き換えられない", async () => {
+    const [ME] = [id(100)];
+    const talk = () => as(ME, "select start_talk('music') t");
+    const photo = async () => {
+      const [t] = await as<{ id: string }>(ME, "insert into threads (topic, title, body, author_id, photo_path) values ('chat', 'a', 'a', $1, 'x.jpg') returning id", [ME]);
+      await as(ME, "delete from threads where id = $1", [t!.id]);
+    };
+    for (let i = 0; i < 3; i++) { await talk(); await photo(); }
+    await expect(talk()).rejects.toThrow("talk limit");
+    await expect(photo()).rejects.toThrow("photo limit");
+    expect(await as(ME, "select talks, photos from daily_usage")).toEqual([{ talks: 3, photos: 3 }]);
+    await expect(as(ME, "insert into subscriptions values ($1, 'x', now() + interval '1 day')", [ME])).rejects.toThrow("permission denied");
+    await expect(as(ME, "update daily_usage set talks = 0")).rejects.toThrow("permission denied");
+    await db.query("insert into subscriptions values ($1, 'sub_1', now() + interval '1 month')", [ME]);
+    await talk();
+    await photo();
+    await db.query("update subscriptions set current_period_end = now() - interval '1 minute'");
+    await expect(talk()).rejects.toThrow("talk limit");
+  });
+
   it("年齢確認前の人は何もできず、自分で確認済みにもできない", async () => {
     await expect(as(MINOR, "select start_talk('movie')")).rejects.toThrow();
     await expect(as(MINOR, "update accounts set age_verified_at = now()")).rejects.toThrow();

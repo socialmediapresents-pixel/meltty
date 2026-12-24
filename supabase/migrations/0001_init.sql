@@ -59,6 +59,23 @@ create table profiles (
   topics text[] not null default '{}' check (cardinality(topics) <= 5)
 );
 
+-- 契約の状態。決済会社からの通知を受けたサーバーだけが書く
+create table subscriptions (
+  member_id uuid primary key references accounts (id) on delete cascade,
+  provider_id text not null unique,
+  current_period_end timestamptz not null,
+  cancel_at_period_end boolean not null default false
+);
+
+-- 1日に使った回数（日本時間）。投稿を消しても戻さない
+create table daily_usage (
+  member_id uuid not null references accounts (id) on delete cascade,
+  date date not null,
+  talks integer not null default 0,
+  photos integer not null default 0,
+  primary key (member_id, date)
+);
+
 -- 話題ごとの待ち行列。1人が待てる話題は同時に1つ
 create table talk_queue (
   member_id uuid primary key references accounts (id) on delete cascade,
@@ -216,6 +233,25 @@ language sql stable security definer set search_path = '' as $$
     and not exists (select 1 from public.blocks b where (b.from_id = (select auth.uid()) and b.to_id = author) or (b.from_id = author and b.to_id = (select auth.uid())))
 $$;
 
+create function is_premium(member uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.subscriptions where member_id = member and current_period_end > now())
+$$;
+
+-- 写真付きの投稿を数え、無料の上限を超えたら止める
+create function count_photo() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare used integer;
+begin
+  if new.photo_path is null then return new; end if;
+  insert into public.daily_usage as u (member_id, date, photos) values (new.author_id, (now() at time zone 'Asia/Tokyo')::date, 1)
+  on conflict (member_id, date) do update set photos = u.photos + 1 returning u.photos into used;
+  if used > 3 and not public.is_premium(new.author_id) then raise exception 'photo limit' using errcode = 'P0001'; end if;
+  return new;
+end $$;
+create trigger threads_photo_limit before insert on threads for each row execute function count_photo();
+create trigger posts_photo_limit before insert on posts for each row execute function count_photo();
+
 -- ---- 会員の操作 ----
 
 -- 掲示板の一覧。sort は popular / newest / favorite
@@ -326,6 +362,12 @@ begin
     raise exception 'not allowed' using errcode = '42501';
   end if;
 
+  if not public.is_premium(me) and exists (
+    select 1 from public.daily_usage where member_id = me and date = (now() at time zone 'Asia/Tokyo')::date and talks >= 3
+  ) then
+    raise exception 'talk limit' using errcode = 'P0001';
+  end if;
+
   -- 2人が同時に待ち始めても行き違わないよう、話題ごとに順番に処理する
   perform pg_advisory_xact_lock(hashtextextended(wanted, 0));
   delete from public.talk_queue where member_id = me;
@@ -348,6 +390,9 @@ begin
   delete from public.talk_queue where member_id = partner;
   insert into public.talks (topic, user_a, user_b) values (wanted, least(me, partner), greatest(me, partner)) returning id into talk_id;
   update public.accounts set talk_count = talk_count + 1 where id in (me, partner);
+  insert into public.daily_usage as u (member_id, date, talks)
+  select m, (now() at time zone 'Asia/Tokyo')::date, 1 from unnest(array[least(me, partner), greatest(me, partner)]) m
+  on conflict (member_id, date) do update set talks = u.talks + 1;
   return talk_id;
 end $$;
 
@@ -449,6 +494,8 @@ alter table talk_queue enable row level security;
 alter table talks enable row level security;
 alter table messages enable row level security;
 alter table blocks enable row level security;
+alter table subscriptions enable row level security;
+alter table daily_usage enable row level security;
 alter table threads enable row level security;
 alter table posts enable row level security;
 alter table favorites enable row level security;
@@ -461,7 +508,7 @@ revoke all on all tables in schema public from anon, authenticated;
 revoke execute on all functions in schema public from public, anon, authenticated;
 grant execute on function is_admin, is_verified_member, plain_text, has_contact, has_solicitation, can_see, list_threads, thread_photo, thread_authors, review_thread_photo, post_photos, review_post_photo, pending_photos, can_chat, start_talk, leave_queue, end_talk, mark_read, talk_partners, review_photo, withdraw, record_ad_event to authenticated;
 
-grant select on accounts, profiles, talk_queue, talks, messages, blocks, favorites, reports, ads, ad_daily_stats to authenticated;
+grant select on accounts, profiles, talk_queue, talks, messages, blocks, subscriptions, daily_usage, favorites, reports, ads, ad_daily_stats to authenticated;
 -- 許可前の写真の場所が漏れないよう、threads と posts の photo_path は直接読ませない
 grant select (id, thread_id, author_id, body, created_at) on posts to authenticated;
 grant select (id, topic, title, body, author_id, reply_count, created_at, last_at) on threads to authenticated;
@@ -492,6 +539,9 @@ create policy messages_send on messages for insert to authenticated with check (
 create policy blocks_read on blocks for select to authenticated using (from_id = (select auth.uid()));
 create policy blocks_insert on blocks for insert to authenticated with check (from_id = (select auth.uid()));
 create policy blocks_delete on blocks for delete to authenticated using (from_id = (select auth.uid()));
+
+create policy subscriptions_read on subscriptions for select to authenticated using (member_id = (select auth.uid()) or (select is_admin()));
+create policy daily_usage_read on daily_usage for select to authenticated using (member_id = (select auth.uid()));
 
 create policy threads_read on threads for select to authenticated using (can_see(author_id) or (select is_admin()));
 create policy threads_insert on threads for insert to authenticated with check (author_id = (select auth.uid()) and (select is_verified_member()));

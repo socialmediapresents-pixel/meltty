@@ -1,12 +1,13 @@
 import { adPerformance, isAdRunning, isTalkAdDue, revenueReport } from "../ads";
 import {
-  AVATARS, DEMO_EMAIL_DOMAIN, DEMO_PASSWORD, MAX_BIO, MAX_MESSAGE, MAX_NICKNAME, MAX_THREADS_PER_DAY, MAX_THREAD_TITLE, MAX_TOPICS, MIN_AGE,
+  AVATARS, FREE_PHOTOS_PER_DAY, FREE_TALKS_PER_DAY, DEMO_EMAIL_DOMAIN, DEMO_PASSWORD, MAX_BIO, MAX_MESSAGE, MAX_NICKNAME, MAX_THREADS_PER_DAY, MAX_THREAD_TITLE, MAX_TOPICS, MIN_AGE,
   TALKS_PER_AD, TOPICS, isTopic, type TopicId,
 } from "../constants";
 import { findContact, findSplitPhone, isSolicitation } from "../contact-guard";
 import { ageOn, dateKey, isDateKey } from "../date";
 import { hash } from "../hash";
 import { isPhotoData, type PhotoKind } from "../photo-file";
+import { LIMIT_HINT, nextRenewal, planStatus, usageOn } from "../plan";
 import { createSeedAds, createSeedStats } from "../seed/ads";
 import { createSeedBoard } from "../seed/board";
 import { createSeedMembers, type SeedMember } from "../seed/members";
@@ -308,6 +309,42 @@ export class LocalRepository implements KoiroRepository {
     });
   }
 
+  // ---- プラン ----
+
+  async getPlan() {
+    return planStatus(this.memberOf(this.read()), dateKey(this.now()));
+  }
+
+  async startPremium() {
+    this.write((db) => {
+      const me = this.memberOf(db);
+      const today = dateKey(this.now());
+      if (planStatus(me, today).premium && me.premium) me.premium.endsAt = null;
+      else me.premium = { since: today, endsAt: null };
+    });
+  }
+
+  async cancelPremium() {
+    this.write((db) => {
+      const me = this.memberOf(db);
+      const today = dateKey(this.now());
+      if (!me.premium || !planStatus(me, today).premium) throw new AppError("プレミアムプランは利用していません。");
+      me.premium.endsAt ??= nextRenewal(me.premium.since, today);
+    });
+  }
+
+  private checkQuota(me: Account, kind: "talks" | "photos") {
+    const plan = planStatus(me, dateKey(this.now()));
+    if (kind === "talks" && plan.talksLeft === 0) throw new AppError(`無料で始められる新しいトークは、1日${FREE_TALKS_PER_DAY}人までです。${LIMIT_HINT}`);
+    if (kind === "photos" && plan.photosLeft === 0) throw new AppError(`無料で送れる写真は、1日${FREE_PHOTOS_PER_DAY}枚までです。${LIMIT_HINT}`);
+  }
+
+  private useQuota(me: Account, kind: "talks" | "photos") {
+    this.checkQuota(me, kind);
+    const used = usageOn(me, dateKey(this.now()));
+    me.usage = { ...used, [kind]: used[kind] + 1 };
+  }
+
   // ---- トーク ----
 
   /**
@@ -316,7 +353,7 @@ export class LocalRepository implements KoiroRepository {
    */
   async startTalk(topic: TopicId): Promise<StartedTalk> {
     if (!isTopic(topic)) throw new AppError("話題を選んでください。");
-    this.memberOf(this.read());
+    this.checkQuota(this.memberOf(this.read()), "talks");
     await new Promise((resolve) => setTimeout(resolve, this.replyDelayMs));
     return this.write((db) => {
       const me = this.memberOf(db);
@@ -329,6 +366,7 @@ export class LocalRepository implements KoiroRepository {
         : db.accounts.find((a) => a.role === "member" && a.ageVerifiedAt && a.avatar && canTalk(a));
       if (!partner) throw new AppError("いまこの話題で話せる人がいません。別の話題を選んでください。");
 
+      this.useQuota(me, "talks");
       const at = this.now().toISOString();
       const talk: Talk = { id: newId(), topic, memberIds: [me.id, partner.id], createdAt: at, closedAt: null, lastReadAt: {} };
       db.talks.push(talk);
@@ -472,6 +510,7 @@ export class LocalRepository implements KoiroRepository {
       if (db.threads.filter((t) => t.authorId === me.id && dateKey(new Date(t.createdAt)) === today).length >= MAX_THREADS_PER_DAY) {
         throw new AppError(`スレッドを作れるのは1日${MAX_THREADS_PER_DAY}個までです。`);
       }
+      if (input.photo) this.useQuota(me, "photos");
       const created: Thread = { id: newId(), topic: input.topic, title, body, photo: input.photo, photoApproved: false, authorId: me.id, createdAt: this.now().toISOString(), favoritedBy: [] };
       db.threads.push(created);
       return created;
@@ -498,6 +537,7 @@ export class LocalRepository implements KoiroRepository {
       const me = this.memberOf(db);
       this.visibleThread(db, me, threadId);
       rejectContact(findSplitPhone(db.posts.filter((p) => p.threadId === threadId && p.authorId === me.id).map((p) => p.body), text));
+      if (photo) this.useQuota(me, "photos");
       db.posts.push({ id: newId(), threadId, authorId: me.id, body: text, photo, photoApproved: false, at: this.now().toISOString() });
     });
   }
@@ -605,6 +645,7 @@ export class LocalRepository implements KoiroRepository {
     const months = [...new Set([...db.adStats.map((s) => s.date.slice(0, 7)), month])].sort().reverse();
     return {
       members: people.length,
+      premiumMembers: db.accounts.filter((a) => a.role === "member" && a.status === "active" && planStatus(a, dateKey(this.now())).premium).length,
       pendingPhotos: this.pendingPhotos(db).length,
       activeMembers: people.filter((p) => this.statusOf(db, p.id) === "active").length,
       newThisMonth: people.filter((p) => dateKey(new Date(p.createdAt)).startsWith(month)).length,

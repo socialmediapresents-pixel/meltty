@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEMO_PASSWORD, TOPICS } from "@/lib/constants";
 import { LocalRepository } from "@/lib/data/local-repository";
+import { nextRenewal } from "@/lib/plan";
 import { createSeedMembers } from "@/lib/seed/members";
 import type { ProfileInput } from "@/lib/types";
 
@@ -13,11 +14,13 @@ class MemoryStorage {
   setItem = (k: string, v: string) => void this.data.set(k, v);
 }
 
+let now = NOW;
 let storage: MemoryStorage;
 let repo: LocalRepository;
-const create = (members = createSeedMembers()) => new LocalRepository({ storage, now: () => NOW, members, replyDelayMs: 10 });
+const create = (members = createSeedMembers()) => new LocalRepository({ storage, now: () => now, members, replyDelayMs: 10 });
 beforeEach(() => {
   storage = new MemoryStorage();
+  now = NOW;
   repo = create();
 });
 
@@ -108,6 +111,7 @@ describe("アイコンの写真", () => {
 describe("トーク", () => {
   it("話題を選ぶと、その話題が好きな1人とつながる。同じ人とは二度つながらない", async () => {
     await login("demo-a");
+    await repo.startPremium();
     const met = new Set<string>();
     for (let i = 0; i < 20; i++) {
       const { talk } = await repo.startTalk("movie");
@@ -169,9 +173,52 @@ describe("トーク", () => {
 
   it("トークを3回始めるごとに、広告が1枚出る", async () => {
     await login("demo-a");
+    await repo.startPremium();
     const shown: (string | null)[] = [];
     for (let i = 0; i < 7; i++) shown.push((await repo.startTalk("food")).ad?.id ?? null);
     expect(shown).toEqual([null, null, "ad-4", null, null, "ad-5", null]);
+  });
+});
+
+describe("プラン", () => {
+  const photo = "data:image/jpeg;base64,EEEE";
+
+  it("無料は1日にトーク3人・写真3枚まで。消しても戻らず、翌日に戻る", async () => {
+    await login("demo-a");
+    expect(await repo.getPlan()).toMatchObject({ premium: false, talksLeft: 3, photosLeft: 3 });
+    for (let i = 0; i < 3; i++) await repo.startTalk("food");
+    await expect(repo.startTalk("food")).rejects.toThrow("1日3人まで");
+    const id = await repo.createThread({ topic: "food", title: "a", body: "a", photo });
+    await repo.deletePost({ threadId: id, postId: null });
+    for (let i = 0; i < 2; i++) await repo.addPost("thread-1", "a", photo);
+    await expect(repo.addPost("thread-1", "a", photo)).rejects.toThrow("1日3枚まで");
+    await repo.addPost("thread-1", "写真なしなら送れる");
+    expect(await repo.getPlan()).toMatchObject({ talksLeft: 0, photosLeft: 0 });
+    now = new Date("2026-12-21T15:00:00Z"); // 日本時間で日付が変わる
+    await repo.startTalk("food");
+    expect(await repo.getPlan()).toMatchObject({ talksLeft: 2, photosLeft: 3 });
+  });
+
+  it("プレミアムは無制限で、解約しても更新日の前日まで使える", async () => {
+    await login("demo-a");
+    await expect(repo.cancelPremium()).rejects.toThrow("利用していません");
+    await repo.startPremium();
+    for (let i = 0; i < 5; i++) await repo.startTalk("food");
+    expect(await repo.getPlan()).toEqual({ premium: true, periodEnd: "2027-01-21", cancelled: false, talksLeft: null, photosLeft: null });
+    now = new Date("2027-01-21T03:00:00Z");
+    expect(await repo.getPlan()).toMatchObject({ premium: true, periodEnd: "2027-02-21" });
+    await repo.cancelPremium();
+    now = new Date("2027-02-20T03:00:00Z");
+    expect(await repo.getPlan()).toMatchObject({ premium: true, cancelled: true, periodEnd: "2027-02-21" });
+    now = new Date("2027-02-21T03:00:00Z");
+    expect(await repo.getPlan()).toMatchObject({ premium: false, talksLeft: 3 });
+    await login("admin");
+    expect((await repo.getOverview()).premiumMembers).toBe(0);
+  });
+
+  it("月末に始めた契約は、短い月では月末に更新する", () => {
+    expect(nextRenewal("2027-01-31", "2027-01-31")).toBe("2027-02-28");
+    expect(nextRenewal("2027-01-31", "2027-02-28")).toBe("2027-03-31");
   });
 });
 

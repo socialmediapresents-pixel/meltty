@@ -9,6 +9,11 @@ export const MAX_MESSAGE = 500;
 export const MAX_TOPICS = 5;
 export const MAX_THREAD_TITLE = 40;
 export const MAX_THREADS_PER_DAY = 5;
+/** 無料プランの1日の上限。プレミアムは無制限 */
+export const FREE_TALKS_PER_DAY = 3;
+export const FREE_PHOTOS_PER_DAY = 3;
+/** 月額（円・税込） */
+export const PREMIUM_PRICE = 980;
 
 /** 試作品の全アカウント共通。本物のパスワードは扱わない。 */
 export const DEMO_PASSWORD = "demo1234";

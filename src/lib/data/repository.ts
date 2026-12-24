@@ -1,6 +1,7 @@
 import type { AdPerformance, RevenueReport } from "../ads";
 import type { TopicId } from "../constants";
 import type { PhotoKind } from "../photo-file";
+import type { PlanStatus } from "../plan";
 import type {
   Account, Ad, AdInput, AdPlacement, MemberRow, MemberStatus, ProfileInput, PublicProfile,
   PendingPhoto, PostRef, ReportReason, ReportView, Talk, TalkDetail, TalkSummary, ThreadDetail, ThreadInput, ThreadSort, ThreadSummary,
@@ -31,6 +32,7 @@ export interface AdminOverview {
   members: number;
   activeMembers: number;
   pendingPhotos: number;
+  premiumMembers: number;
   newThisMonth: number;
   talks: number;
   openReports: number;
@@ -53,6 +55,11 @@ export interface KoiroRepository {
   verifyAge(birthdate: string): Promise<void>;
   saveProfile(input: ProfileInput): Promise<void>;
   withdraw(): Promise<void>;
+
+  getPlan(): Promise<PlanStatus>;
+  /** 申し込む。解約済みで期間が残っていれば、解約を取り消す。試作品では決済をしない */
+  startPremium(): Promise<void>;
+  cancelPremium(): Promise<void>;
 
   /** 話題だけを選び、相手はアプリが決める。会員が相手を探したり選んだりする手段は用意しない */
   startTalk(topic: TopicId): Promise<StartedTalk>;

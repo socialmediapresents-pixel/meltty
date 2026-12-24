@@ -150,7 +150,7 @@ test("会員は管理画面を開けず、画面は横にはみ出さない", as
   await login(page, "会員A");
   await page.goto("/admin");
   await expect(page).toHaveURL(/topics/);
-  for (const path of ["/topics", "/board", "/board/thread-1", "/talks", "/me", "/me/edit", "/chat/talk-a", "/legal"]) {
+  for (const path of ["/topics", "/board", "/board/thread-1", "/talks", "/me", "/me/edit", "/premium", "/chat/talk-a", "/legal"]) {
     await page.goto(path);
     await expect(page.getByRole("status", { name: "読み込み中" })).toHaveCount(0);
     await noOverflow();
@@ -299,4 +299,32 @@ test("返信に写真を付けると確認中になり、許可後にほかの�
   await login(page, "会員B");
   await page.goto("/board/thread-1");
   await expect(page.getByRole("img", { name: "返信の写真" })).toBeVisible();
+});
+
+test("上限に達するとプランを案内し、申し込むと続けられ、解約もできる", async ({ page }) => {
+  await login(page, "会員A");
+  await expect(page.getByTestId("quota")).toHaveText("新しいトークは、今日あと3人です。");
+  for (let i = 0; i < 3; i++) {
+    await startTalk(page, "ペット");
+    if (i === 2) await page.getByRole("button", { name: "トークへ進む" }).click();
+    await expect(page).toHaveURL(/chat/, { timeout: 6000 });
+    await page.goto("/topics");
+  }
+  await expect(page.getByTestId("quota")).toHaveText("新しいトークは、今日あと0人です。");
+  await page.getByRole("button", { name: "ペット", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "1日3人まで" })).toBeVisible();
+  await page.getByRole("link", { name: "プレミアムプランを見る" }).click();
+  await page.getByRole("button", { name: "申し込み内容を確認する" }).click();
+  await expect(page.getByRole("dialog")).toContainText("月額980円（税込）");
+  await expect(page.getByRole("textbox")).toHaveCount(0);
+  await page.getByRole("button", { name: /で申し込む/ }).click();
+  await expect(page.getByTestId("plan-status")).toContainText("次の更新日は");
+  await page.goto("/topics");
+  await expect(page.getByTestId("quota")).toHaveCount(0);
+  await startTalk(page, "ペット");
+  await expect(page).toHaveURL(/chat/, { timeout: 6000 });
+  await page.goto("/premium");
+  await page.getByRole("button", { name: "解約する" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "解約する" }).click();
+  await expect(page.getByTestId("plan-status")).toContainText("解約済みです");
 });

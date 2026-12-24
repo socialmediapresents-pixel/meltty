@@ -5,10 +5,11 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { Avatar } from "@/components/avatar";
+import { LimitError, QuotaNote } from "@/components/plan";
 import { PhotoButton } from "@/components/photo-button";
 import { SafetySheet } from "@/components/safety";
 import { Sheet } from "@/components/sheet";
-import { Button, ErrorText, Loading, buttonClass } from "@/components/ui";
+import { Button, Loading, buttonClass } from "@/components/ui";
 import { MAX_MESSAGE, TOPICS } from "@/lib/constants";
 import { getRepository } from "@/lib/data";
 import { formatAgo } from "@/lib/date";
@@ -102,14 +103,14 @@ export default function ThreadPage() {
         {posts.length === 0 && <p className="py-4 text-sm text-ink-soft">最初の返信を書いてみましょう。</p>}
       </div>
       <form onSubmit={send} className="shrink-0 border-t border-line bg-white p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
-        {error && <div className="mb-2"><ErrorText>{error}</ErrorText></div>}
+        {error && <div className="mb-2"><LimitError>{error}</LimitError></div>}
         {photo && (
           <div className="mb-2 flex items-center gap-3">
             <div className="relative">
               <div role="img" aria-label="選んだ写真" className="h-18 w-24 rounded-xl bg-cover bg-center" style={{ backgroundImage: `url("${photo}")` }} />
               <button type="button" aria-label="写真を外す" onClick={() => setPhoto(null)} className="absolute -top-3 -right-4 grid size-11 place-items-center"><span className="grid size-6 place-items-center rounded-full bg-ink text-white"><X className="size-4" /></span></button>
             </div>
-            <p className="flex-1 pl-2 text-xs leading-relaxed text-ink-soft">運営の確認後に表示されます。人の顔や体、QRコード、連絡先が写った写真は使えません。</p>
+            <p className="flex-1 pl-2 text-xs leading-relaxed text-ink-soft">運営の確認後に表示されます。人の顔や体、QRコード、連絡先が写った写真は使えません。<QuotaNote kind="photos" /></p>
           </div>
         )}
         <div className="flex items-end gap-1">

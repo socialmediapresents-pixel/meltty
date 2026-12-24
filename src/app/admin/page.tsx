@@ -4,7 +4,7 @@ import Link from "next/link";
 import { RevenueChart } from "@/components/revenue-chart";
 import { Loading } from "@/components/ui";
 import { count, ctr, yen } from "@/lib/ads";
-import { MEMBER_GOAL, MEMBER_LONG_TERM_GOAL } from "@/lib/constants";
+import { MEMBER_GOAL, MEMBER_LONG_TERM_GOAL, PREMIUM_PRICE } from "@/lib/constants";
 import { useQuery } from "@/lib/use-query";
 
 const PANEL = "rounded-2xl bg-white p-5";
@@ -21,6 +21,7 @@ export default function AdminHome() {
   const reaching = revenue.forecast >= revenue.goal;
   const tiles = [
     ["今月の新規会員", `${count(data.newThisMonth)}人`], ["続いているトーク", `${count(data.talks)}件`],
+    ["プレミアム会員", `${count(data.premiumMembers)}人`], ["月額の売上（手数料前）", `${yen(data.premiumMembers * PREMIUM_PRICE)} / 月`],
     ["今月の広告表示", `${count(revenue.impressions)}回`], ["今月のクリック", `${count(revenue.clicks)}回`],
   ];
   return (
@@ -44,7 +45,7 @@ export default function AdminHome() {
           <p className="mt-1 text-sm text-ink-soft">利用中 {count(data.activeMembers)}人・将来の目標 {count(MEMBER_LONG_TERM_GOAL)}人</p>
         </section>
       </div>
-      <dl className="grid grid-cols-2 gap-4 md:grid-cols-4">{tiles.map(([label, value]) => <div key={label} className={PANEL}><dt className="text-xs text-ink-soft">{label}</dt><dd className="mt-1 text-xl font-bold">{value}</dd></div>)}</dl>
+      <dl className="grid grid-cols-2 gap-4 md:grid-cols-3">{tiles.map(([label, value]) => <div key={label} className={PANEL}><dt className="text-xs text-ink-soft">{label}</dt><dd className="mt-1 text-xl font-bold">{value}</dd></div>)}</dl>
       <section className={PANEL}><RevenueChart report={revenue} /></section>
       <section className={`${PANEL} overflow-x-auto`}>
         <h2 className="mb-3 text-sm font-bold">月ごとの収益</h2>

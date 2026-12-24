@@ -51,3 +51,16 @@ export function formatAgo(iso: string, now: Date): string {
   if (minutes < 1440) return `${Math.floor(minutes / 60)}時間前`;
   return `${Math.floor(minutes / 1440)}日前`;
 }
+
+/** N か月後の同じ日。その日がない月は月末にする */
+export function addMonths(key: string, months: number): string {
+  const [y, m, d] = key.split("-").map(Number) as [number, number, number];
+  const month = new Date(Date.UTC(y, m - 1 + months, 1)).toISOString().slice(0, 7);
+  return `${month}-${String(Math.min(d, daysInMonth(month))).padStart(2, "0")}`;
+}
+
+/** YYYY-MM-DD を「2027年1月24日」の形にする */
+export function formatDay(key: string): string {
+  const [y, m, d] = key.split("-").map(Number);
+  return `${y}年${m}月${d}日`;
+}

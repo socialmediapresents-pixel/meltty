@@ -4,10 +4,11 @@ import { MessagesSquare, Plus, Search, Star } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { LimitError, QuotaNote } from "@/components/plan";
 import { PhotoButton } from "@/components/photo-button";
 import { Sheet } from "@/components/sheet";
 import { TopicIcon } from "@/components/topic-icon";
-import { Button, ErrorText, Field, Loading } from "@/components/ui";
+import { Button, Field, Loading } from "@/components/ui";
 import { MAX_MESSAGE, MAX_THREAD_TITLE, TOPICS, TOPIC_IDS, type TopicId } from "@/lib/constants";
 import { getRepository } from "@/lib/data";
 import { formatAgo } from "@/lib/date";
@@ -73,10 +74,10 @@ function CreateThread({ onClose }: { onClose: () => void }) {
           {form.photo && <div role="img" aria-label="選んだ写真" className="mb-2 aspect-4/3 w-full rounded-2xl bg-cover bg-center" style={{ backgroundImage: `url("${form.photo}")` }} />}
           <PhotoButton kind="thread" onPhoto={(photo) => setForm((prev) => ({ ...prev, photo }))} onError={setError} />
           {form.photo && <button type="button" onClick={() => setForm({ ...form, photo: null })} className="min-h-11 px-4 text-sm text-ink-soft underline">写真を外す</button>}
-          <p className="mt-1.5 text-xs leading-relaxed text-ink-soft">運営が確認するまで、写真はほかの人に見えません。人の顔や体、QRコード、連絡先が写った写真は使えません。</p>
+          <p className="mt-1.5 text-xs leading-relaxed text-ink-soft">運営が確認するまで、写真はほかの人に見えません。人の顔や体、QRコード、連絡先が写った写真は使えません。<QuotaNote kind="photos" /></p>
         </div>
         <p className="text-xs leading-relaxed text-ink-soft">会員全員が読めます。恋人や会う相手の募集、連絡先、個人が分かることは書けません。</p>
-        <ErrorText>{error}</ErrorText>
+        <LimitError>{error}</LimitError>
         <Button type="submit" className="w-full">作る</Button>
       </form>
     </Sheet>

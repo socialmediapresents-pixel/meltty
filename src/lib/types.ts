@@ -37,6 +37,16 @@ export interface Account extends ProfileInput {
   photoApproved: boolean;
   /** これまでに始めたトークの数。広告を出す間隔に使う */
   talkCount: number;
+  /** 今日使った回数。投稿を消しても戻らない */
+  usage?: DailyUsage;
+  /** 契約の情報。endsAt は解約したときだけ入る、使えなくなる日 */
+  premium?: { since: string; endsAt: string | null };
+}
+
+export interface DailyUsage {
+  date: string;
+  talks: number;
+  photos: number;
 }
 
 export interface Talk {

@@ -4,9 +4,10 @@ import { ShieldCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { TalkAdContent } from "@/components/ads";
+import { LimitError, QuotaNote } from "@/components/plan";
 import { Sheet } from "@/components/sheet";
 import { TopicIcon } from "@/components/topic-icon";
-import { Button, ErrorText, Wordmark } from "@/components/ui";
+import { Button, Wordmark } from "@/components/ui";
 import { TOPICS, TOPIC_IDS, type TopicId } from "@/lib/constants";
 import { getRepository } from "@/lib/data";
 import type { Ad } from "@/lib/types";
@@ -37,8 +38,8 @@ export default function TopicsPage() {
       <header className="flex h-14 shrink-0 items-center px-4"><Wordmark /></header>
       <div className="flex-1 overflow-y-auto px-4 pt-2 pb-5">
         <h1 className="text-2xl font-bold">今日は、何を話しますか？</h1>
-        <p className="mt-1.5 mb-4 text-sm text-ink-soft">話題を選ぶと、話せる人と1対1でつながります。</p>
-        <ErrorText>{error}</ErrorText>
+        <p className="mt-1.5 mb-4 text-sm text-ink-soft">話題を選ぶと、話せる人と1対1でつながります。<br /><QuotaNote kind="talks" /></p>
+        <LimitError>{error}</LimitError>
         <ul className="mt-4 grid grid-cols-2 gap-3">
           {TOPIC_IDS.map((id) => (
             <li key={id}><button type="button" disabled={searching !== null} onClick={() => start(id)} className="flex min-h-17 w-full items-center gap-3 rounded-2xl border border-line bg-white px-3.5 text-left text-[15px] font-bold transition active:scale-[0.98] active:bg-lilac"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-lilac text-violet"><TopicIcon topic={id} /></span><span className="break-keep">{TOPICS[id].label}</span></button></li>
