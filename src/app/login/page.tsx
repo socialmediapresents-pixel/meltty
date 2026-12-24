@@ -38,6 +38,7 @@ export default function LoginPage() {
             </div>
           </section> : <p className="mt-6 text-center text-sm"><Link href="/reset-password" className="text-violet underline">パスワードを忘れた方</Link></p>}
           <p className="mt-6 text-center text-sm">はじめての方は<Link href="/signup" className="ml-1 font-bold text-violet underline">会員登録</Link></p>
+          <p className="mt-2 text-center text-sm"><Link href="/contact" className="inline-flex min-h-11 items-center text-violet underline">お問い合わせ</Link></p>
         </>
       )}
     </AuthShell>

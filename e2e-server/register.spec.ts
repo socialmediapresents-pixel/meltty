@@ -58,6 +58,7 @@ test("登録、確認メール、年齢確認、掲示板、パスワードの�
   await expect(page).toHaveURL(/\/login/);
   await expect(page.getByRole("button", { name: "会員A" })).toHaveCount(0);
   await page.getByRole("link", { name: "パスワードを忘れた方" }).click();
+  await expect(page).toHaveURL(/\/reset-password/); // ログイン画面にも同じ名前の欄がある
   await page.getByLabel("メールアドレス").fill(email);
   await page.getByRole("button", { name: "メールを送る" }).click();
   await expect(page.getByText("メールが届きます")).toBeVisible();

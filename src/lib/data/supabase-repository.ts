@@ -252,6 +252,10 @@ export class SupabaseRepository implements KoiroRepository {
     }
   }
 
+  async getContact() {
+    return this.rpc<string | null>("contact_email");
+  }
+
   async getPushKey() {
     // サーバーで初めて使うときだけ、鍵ができるまで少し待つ
     for (let i = 0; i < 5; i++) {

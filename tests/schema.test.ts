@@ -34,6 +34,7 @@ beforeAll(async () => {
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
   `);
   await db.exec(readFileSync(new URL("../supabase/migrations/0001_init.sql", import.meta.url), "utf8"));
+  await db.exec(readFileSync(new URL("../supabase/migrations/0005_contact.sql", import.meta.url), "utf8"));
   freeByDefault = (await db.query("select goal, ended_at from campaign")).rows;
   await db.exec("update campaign set goal = 1000"); // 回数の上限も確かめるため、有料プランがある状態で試す
   await expect(db.query("insert into auth.users values ($1)", [TARO])).rejects.toThrow("registration closed"); // はじめは誰も登録できない
@@ -56,6 +57,16 @@ beforeAll(async () => {
 afterAll(() => db.close());
 
 describe("Supabase 用スキーマ", () => {
+  it("問い合わせ先は、ログインしていない人にも見えるが、招待コードは見えない", async () => {
+    const guest = (sql: string) => db.transaction(async (tx) => { await tx.exec("set local role anon"); return (await tx.query(sql)).rows; });
+    expect(await guest("select contact_email() c")).toEqual([{ c: null }]);
+    await expect(db.exec("update registration set contact_email = 'だめ'")).rejects.toThrow("check constraint");
+    await db.exec("update registration set contact_email = 'help@example.com'");
+    expect(await guest("select contact_email() c")).toEqual([{ c: "help@example.com" }]);
+    await expect(guest("select * from registration")).rejects.toThrow("permission denied");
+    await expect(as(TARO, "select * from registration")).rejects.toThrow("permission denied");
+  });
+
   it("申し込んで相手がOKした2人だけが会話できる", async () => {
     await talk(TARO, id(10));
     const [partner] = await as(TARO, "select * from talk_partners()");

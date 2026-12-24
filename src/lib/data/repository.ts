@@ -78,6 +78,9 @@ export interface KoiroRepository {
   saveProfile(input: ProfileInput): Promise<void>;
   withdraw(): Promise<void>;
 
+  /** 問い合わせ先のメールアドレス。まだ決めていないときは null */
+  getContact(): Promise<string | null>;
+
   /** 通知の登録に使う公開鍵。通知を使えないときは null */
   getPushKey(): Promise<string | null>;
   /** この端末で、お知らせ通知を受け取る。ログアウトすると外れる */

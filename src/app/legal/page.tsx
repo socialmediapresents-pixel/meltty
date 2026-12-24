@@ -48,6 +48,7 @@ export default function LegalPage() {
         <nav aria-label="目次" className="mt-4 flex flex-wrap gap-x-6 text-sm text-violet underline">
           <a href="#terms" className="inline-flex min-h-11 items-center">利用規約</a>
           <a href="#privacy" className="inline-flex min-h-11 items-center">プライバシーポリシー</a>
+          <Link href="/contact" className="inline-flex min-h-11 items-center">お問い合わせ</Link>
         </nav>
         <Document id="terms" title="利用規約" doc={TERMS} />
         <Document id="privacy" title="プライバシーポリシー" doc={PRIVACY} />

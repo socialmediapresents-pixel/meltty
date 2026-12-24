@@ -109,6 +109,7 @@ npx supabase stop
 2. 認証の設定で、メールの確認を必須（済み）、パスワードを10文字以上（未確認）にし、サイトの URL と `/login`・`/new-password` を戻り先に登録する（済み。`koirotalk.com` と `meltty.vercel.app` の両方）。`supabase/config.jsonc` は手元用なので、そのまま本番に送らない。
 3. （済み）確認メールを送るため、メール配信サービス（SMTP）を設定する。Resend（東京）から `no-reply@koirotalk.com` で送る。ドメイン `koirotalk.com` は Vercel で取得し、サイトの URL と DNS もそこにある。設定するまで、確認メールは Supabase の組織のメンバーにしか届かない。設定した直後の上限は1時間に30通なので、会員を集める前に上げる。文面は `supabase/templates/` のものを管理画面に入れる。鍵は管理画面にだけ入れ、リポジトリには置かない。
 4. 登録は最初は閉じている。招待で始めるなら `update registration set invite_code = '8文字以上のコード';`、誰でも登録できるようにするのは公開の準備がすべて終わってから `is_open = true` にする。
+   問い合わせ先も同じ表に入れる（`update registration set contact_email = '...';`）。リポジトリには書かない。
 5. 運営の人が登録したあと、`update accounts set role = 'admin' where id = '...';` で管理者にする。
 6. （済み）Vercel に置いた版をサーバーにつなぐ。
 7. （済み）お知らせ通知の送信係 `supabase/functions/push` を、JWT の確認なしで置く（代わりにデータベースとの合言葉で守る）。`update push_config set url = 'https://（プロジェクト）.supabase.co/functions/v1/push';` で動き始め、`null` にすると止まる。鍵は最初に使うときに自動で作られる。**鍵を作り直すと、全員が通知をオンにし直すことになる。**

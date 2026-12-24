@@ -287,6 +287,10 @@ export class LocalRepository implements KoiroRepository {
     this.write((db) => void (db.sessionId = null));
   }
 
+  async getContact() {
+    return null;
+  }
+
   /** 試作品はサーバーがないので、通知を送れない */
   async getPushKey() {
     return null;

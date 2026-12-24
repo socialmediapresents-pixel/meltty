@@ -406,3 +406,15 @@ test("お知らせページは横にはみ出さず、入力欄がなく、規�
   await page.getByRole("link", { name: "利用規約（下書き）" }).click();
   await expect(page).toHaveURL(/legal/);
 });
+
+test("ログインしていなくても、問い合わせの画面を開ける", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByRole("link", { name: "お問い合わせ" }).click();
+  await expect(page.getByText("試作品では、問い合わせを受け付けていません。")).toBeVisible();
+  await page.getByRole("link", { name: "戻る" }).click();
+  await expect(page).toHaveURL(/login/);
+  await login(page, "会員A");
+  await page.getByRole("link", { name: "マイページ" }).click();
+  await page.getByRole("link", { name: "お問い合わせ" }).click();
+  await expect(page.getByRole("heading", { name: "お問い合わせ" })).toBeVisible();
+});
