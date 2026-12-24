@@ -1,10 +1,10 @@
 "use client";
 
-import { MessagesSquare, Plus, Search, Star } from "lucide-react";
+import { MessagesSquare, Plus, Search, ShieldCheck, Star } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { DailyCard, OfficialBadge } from "@/components/official";
+import { DailyCard, OfficialBadge, TalkTimeCard } from "@/components/official";
 import { LimitError, QuotaNote } from "@/components/plan";
 import { PhotoButton } from "@/components/photo-button";
 import { Sheet } from "@/components/sheet";
@@ -37,10 +37,11 @@ export default function BoardPage() {
         </div>
       </div>
       <div className="flex-1 overflow-y-auto px-4 pb-6">
-        {sort !== "favorite" && !text && <DailyCard />}
+        {sort !== "favorite" && !text && <><DailyCard /><TalkTimeCard /></>}
         {!threads ? <Loading /> : threads.length === 0 ? <p className="py-6 text-sm text-ink-soft">{text ? "見つかりませんでした。" : sort === "favorite" ? "☆を押したスレッドが、ここに並びます。" : "まだスレッドはありません。"}</p> : (
           <ul className="divide-y divide-line">{threads.map((t) => <ThreadRow key={t.thread.id} item={t} />)}</ul>
         )}
+        <p className="mt-4 flex items-start gap-3 rounded-2xl bg-mist p-4 text-sm leading-relaxed"><ShieldCheck aria-hidden className="mt-0.5 size-5 shrink-0 text-violet" /><span>お話はアプリの中だけです。連絡先の交換と、出会い目的の利用、ビジネスなどの勧誘は禁止です。違反したアカウントは永久に凍結します。</span></p>
       </div>
       {creating && <CreateThread onClose={() => setCreating(false)} />}
     </>

@@ -3,16 +3,20 @@ import { expect, test, type Page } from "@playwright/test";
 async function login(page: Page, label: "会員A" | "会員B" | "管理者") {
   await page.goto("/login");
   await page.getByRole("button", { name: label }).click();
-  await expect(page).toHaveURL(label === "管理者" ? /\/admin$/ : /\/topics$/);
+  await expect(page).toHaveURL(label === "管理者" ? /\/admin$/ : /\/board$/);
 }
 
-/** 話題を選び、相手さがしが始まるところまで進める */
-async function startTalk(page: Page, topic: string) {
-  await page.getByRole("button", { name: topic, exact: true }).click();
-  await expect(page.getByText("さがしています…")).toBeVisible();
+/** 「さがす」で趣味を選び、先頭の人に申し込んで、OK されるまで進める */
+async function requestTalk(page: Page, topic: string) {
+  await page.goto("/search");
+  await page.getByLabel("趣味").selectOption(topic);
+  // デモ会員は人が操作するので、自動ではOKしない
+  await page.getByTestId("member").filter({ hasNotText: "デモ用" }).first().click();
+  await page.getByRole("button", { name: "トークを申し込む" }).click();
+  await expect(page.getByRole("link", { name: "トークを開く" })).toBeVisible({ timeout: 6000 });
 }
 
-test("会員登録から年齢確認、プロフィール登録を経て、話題の画面に着く", async ({ page }) => {
+test("会員登録から年齢確認、プロフィール登録を経て、掲示板に着く", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByText("写真はAIで作ったイメージです。")).toBeVisible();
   await expect.poll(() => page.locator("main img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
@@ -28,7 +32,7 @@ test("会員登録から年齢確認、プロフィール登録を経て、話�
   await page.getByRole("button", { name: /サンプル書類/ }).click();
   await page.getByRole("button", { name: "確認して次へ" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "18歳未満" })).toBeVisible();
-  await page.goto("/topics");
+  await page.goto("/board");
   await expect(page).toHaveURL(/age-check/);
   await page.getByLabel("生年月日").fill("1997-04-01");
   await page.getByRole("button", { name: /サンプル書類/ }).click();
@@ -40,15 +44,16 @@ test("会員登録から年齢確認、プロフィール登録を経て、話�
   await page.getByRole("button", { name: "ねこのアイコン" }).click();
   await page.getByRole("button", { name: "音楽" }).click();
   await page.getByRole("button", { name: "登録してはじめる" }).click();
-  await expect(page).toHaveURL(/topics/);
-  await expect(page.getByRole("heading", { name: "今日は、何を話しますか？" })).toBeVisible();
+  await expect(page).toHaveURL(/board/);
+  await expect(page.getByTestId("daily")).toBeVisible();
   await expect(page.getByTestId("quota")).toHaveCount(0);
 });
 
-test("話題を選ぶと1対1で話せて、返信が届く。連絡先は送れない", async ({ page }) => {
+test("申し込んでOKされると1対1で話せて、返信が届く。連絡先は送れない", async ({ page }) => {
   await login(page, "会員B");
-  await startTalk(page, "ごはん");
-  await expect(page).toHaveURL(/chat/, { timeout: 6000 });
+  await requestTalk(page, "ごはん");
+  await page.getByRole("link", { name: "トークを開く" }).click();
+  await expect(page).toHaveURL(/chat/);
   await expect(page.getByText("今日のごはんは何でしたか？")).toBeVisible();
   const input = page.getByLabel("メッセージ");
   await input.fill("オムライスです");
@@ -79,9 +84,9 @@ test("出会い目的を通報してブロックでき、トークは自分で�
   await page.goto("/me/blocked");
   await expect(page.getByRole("button", { name: "解除" })).toHaveCount(1);
 
-  await page.goto("/topics");
-  await startTalk(page, "雑談");
-  await expect(page).toHaveURL(/chat/, { timeout: 6000 });
+  await requestTalk(page, "雑談");
+  await page.getByRole("link", { name: "トークを開く" }).click();
+  await expect(page).toHaveURL(/chat/);
   await page.getByRole("button", { name: "終了・通報・ブロック" }).click();
   await page.getByRole("button", { name: /トークを終える/ }).click();
   await page.getByRole("button", { name: "トークを終える" }).click();
@@ -89,14 +94,13 @@ test("出会い目的を通報してブロックでき、トークは自分で�
   await expect(page.getByText("いま続いているトークはありません。")).toBeVisible();
 });
 
-test("3回目のトークの前に広告が1枚出て、表示とクリックが集計される", async ({ page }) => {
+test("3回目の申し込みで広告が1枚出て、表示とクリックが集計される", async ({ page }) => {
   await login(page, "会員A");
   for (let i = 0; i < 2; i++) {
-    await startTalk(page, "ゲーム");
-    await expect(page).toHaveURL(/chat/, { timeout: 6000 });
-    await page.goto("/topics");
+    await requestTalk(page, "ゲーム");
+    await expect(page.getByTestId("talk-ad")).toHaveCount(0);
   }
-  await startTalk(page, "ゲーム");
+  await requestTalk(page, "ゲーム");
   const ad = page.getByTestId("talk-ad");
   await expect(ad).toBeVisible({ timeout: 6000 });
   const today = () =>
@@ -109,7 +113,7 @@ test("3回目のトークの前に広告が1枚出て、表示とクリックが
   await expect(page.getByText("架空の企業によるダミー広告です")).toBeVisible();
   expect((await today()).clicks).toBe(1);
   await page.goto("/talks");
-  await expect(page.getByRole("main").getByRole("listitem")).toHaveCount(4);
+  await expect(page.getByRole("list", { name: "続いているトーク" }).getByRole("listitem")).toHaveCount(4);
 });
 
 test("管理画面で会員の凍結、通報の対応、スポンサー広告の追加ができる", async ({ page }) => {
@@ -153,8 +157,8 @@ test("会員は管理画面を開けず、画面は横にはみ出さない", as
   const noOverflow = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   await login(page, "会員A");
   await page.goto("/admin");
-  await expect(page).toHaveURL(/topics/);
-  for (const path of ["/topics", "/topics/search", "/board", "/board/thread-1", "/talks", "/me", "/me/edit", "/chat/talk-a", "/legal"]) {
+  await expect(page).toHaveURL(/board/);
+  for (const path of ["/board", "/search", "/board/thread-1", "/talks", "/me", "/me/edit", "/chat/talk-a", "/legal"]) {
     await page.goto(path);
     await expect(page.getByRole("status", { name: "読み込み中" })).toHaveCount(0);
     await noOverflow();
@@ -305,13 +309,10 @@ test("返信に写真を付けると確認中になり、許可後にほかの�
   await expect(page.getByRole("img", { name: "返信の写真" })).toBeVisible();
 });
 
-test("有料プランを始めるまでは、料金の案内がなく、4人目とも話せる", async ({ page }) => {
+test("有料プランを始めるまでは、料金の案内がなく、4人目にも申し込める", async ({ page }) => {
   await login(page, "会員A");
   for (let i = 0; i < 4; i++) {
-    await startTalk(page, "ペット");
-    if (i === 2) await page.getByRole("button", { name: "トークへ進む" }).click();
-    await expect(page).toHaveURL(/chat/, { timeout: 6000 });
-    await page.goto("/topics");
+    await requestTalk(page, "ペット");
     await expect(page.getByTestId("quota")).toHaveCount(0);
   }
   for (const path of ["/", "/about", "/signup", "/me", "/legal"]) {
@@ -324,9 +325,9 @@ test("有料プランを始めるまでは、料金の案内がなく、4人目�
   await expect(page.getByText(/プレミアム|980/)).toHaveCount(0);
 });
 
-test("都道府県と趣味で相手をさがして話せる。性別ではさがせない", async ({ page }) => {
+test("都道府県と趣味で相手をさがして申し込める。性別ではさがせない", async ({ page }) => {
   await login(page, "会員A");
-  await page.getByRole("link", { name: /相手をさがす/ }).click();
+  await page.getByRole("link", { name: "さがす", exact: true }).click();
   await expect(page.getByTestId("member")).toHaveCount(20);
   await expect(page.getByRole("combobox")).toHaveCount(2);
   await expect(page.getByText("性別")).toHaveCount(0);
@@ -337,7 +338,10 @@ test("都道府県と趣味で相手をさがして話せる。性別ではさ�
   await expect(first).toContainText("東京都");
   await expect(first).toContainText("音楽");
   await first.click();
-  await page.getByRole("button", { name: "この人と話す" }).click();
+  await expect(page.getByLabel("話したいこと")).toHaveValue("music");
+  await page.getByRole("button", { name: "トークを申し込む" }).click();
+  await expect(page.getByText("返事を待っています。")).toBeVisible();
+  await page.getByRole("link", { name: "トークを開く" }).click({ timeout: 6000 });
   await expect(page).toHaveURL(/chat/);
   await expect(page.getByText("今日は何を聴きましたか？")).toBeVisible();
 
@@ -347,6 +351,47 @@ test("都道府県と趣味で相手をさがして話せる。性別ではさ�
   await expect(page).toHaveURL(/me$/);
   await page.goto("/me/edit");
   await expect(page.getByLabel("都道府県（任意）")).toHaveValue("沖縄県");
+});
+
+test("掲示板から会員どうしで申し込み、断るかOKできる。断ったことは伝わらない", async ({ page }) => {
+  const switchTo = async (label: "会員A" | "会員B") => {
+    await page.goto("/me");
+    await page.getByRole("button", { name: "ログアウト" }).click();
+    await expect(page).toHaveURL(/login/);
+    await login(page, label);
+  };
+  await login(page, "会員B");
+  await page.goto("/board/thread-1");
+  await page.getByLabel("返信", { exact: true }).fill("お茶漬けです");
+  await page.getByRole("button", { name: "送信" }).click();
+  await expect(page.getByText("お茶漬けです")).toBeVisible();
+  await expect(page.getByRole("button", { name: "みづきさんのプロフィール" })).toHaveCount(0);
+
+  await switchTo("会員A");
+  await page.goto("/board/thread-1");
+  await page.getByRole("button", { name: "みづきさんのプロフィール" }).click();
+  await expect(page.getByLabel("話したいこと")).toHaveValue("food");
+  await page.getByRole("button", { name: "トークを申し込む" }).click();
+  await expect(page.getByText("返事を待っています。")).toBeVisible();
+  await page.goto("/talks");
+  await expect(page.getByTestId("sent")).toContainText("みづき");
+  // デモで届いている申し込みを断る
+  await expect(page.getByRole("link", { name: /新着\s*2/ })).toBeVisible();
+  await page.getByTestId("received").getByRole("button", { name: "断る" }).click();
+  await expect(page.getByTestId("received")).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+
+  await switchTo("会員B");
+  await page.goto("/talks");
+  await expect(page.getByTestId("received")).toHaveCount(2);
+  await page.getByTestId("received").filter({ hasText: "ゆうき" }).getByRole("button", { name: "OKして話す" }).click();
+  await expect(page).toHaveURL(/chat/);
+  await page.getByLabel("メッセージ").fill("はじめまして");
+  await page.getByRole("button", { name: "送信" }).click();
+  await switchTo("会員A");
+  await page.goto("/talks");
+  await expect(page.getByTestId("sent")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /みづき/ })).toContainText("はじめまして");
 });
 
 test("トークタイムのお知らせが時間で変わり、公式の今日のお題に返信できる", async ({ page }) => {

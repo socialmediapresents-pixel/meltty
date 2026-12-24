@@ -79,13 +79,18 @@ create table daily_usage (
   primary key (member_id, date)
 );
 
--- 話題ごとの待ち行列。1人が待てる話題は同時に1つ
-create table talk_queue (
-  member_id uuid primary key references accounts (id) on delete cascade,
+-- トークの申し込み。同じ相手には一度しか送れない。断られたことを知られないよう、表は直接読ませない
+create table talk_requests (
+  id uuid primary key default gen_random_uuid(),
+  from_id uuid not null references accounts (id) on delete cascade,
+  to_id uuid not null references accounts (id) on delete cascade,
   topic text not null check (char_length(topic) between 1 and 20),
-  created_at timestamptz not null default now()
+  status text not null default 'pending' check (status in ('pending', 'accepted', 'declined', 'cancelled')),
+  created_at timestamptz not null default now(),
+  check (from_id <> to_id),
+  unique (from_id, to_id)
 );
-create index talk_queue_topic_idx on talk_queue (topic, created_at);
+create index talk_requests_to_idx on talk_requests (to_id);
 
 -- 同じ2人は一度しかつながらない
 create table talks (
@@ -389,58 +394,13 @@ end $$;
 create trigger threads_limit before insert on threads for each row execute function limit_threads();
 
 
--- 話題を選んで待つ。話せる人がいればトークの id を返し、いなければ待ち行列に入って null を返す。
--- 相手は待っている順に決まり、会員が選ぶことはできない
-create function start_talk(wanted text) returns uuid
-language plpgsql security definer set search_path = '' as $$
-declare
-  me uuid := auth.uid();
-  partner uuid;
-  talk_id uuid;
-begin
-  if not public.is_verified_member() or not exists (select 1 from public.profiles where id = me) then
-    raise exception 'not allowed' using errcode = '42501';
-  end if;
-
-  if not public.is_premium(me) and exists (
-    select 1 from public.daily_usage where member_id = me and date = (now() at time zone 'Asia/Tokyo')::date and talks >= 3
-  ) then
-    raise exception 'talk limit' using errcode = 'P0001';
-  end if;
-
-  -- 2人が同時に待ち始めても行き違わないよう、話題ごとに順番に処理する
-  perform pg_advisory_xact_lock(hashtextextended(wanted, 0));
-  delete from public.talk_queue where member_id = me;
-
-  select q.member_id into partner
-  from public.talk_queue q
-  join public.accounts a on a.id = q.member_id
-  where q.topic = wanted and a.status = 'active'
-    and not exists (select 1 from public.talks t where t.user_a = least(me, q.member_id) and t.user_b = greatest(me, q.member_id))
-    and not exists (select 1 from public.blocks b where (b.from_id = me and b.to_id = q.member_id) or (b.from_id = q.member_id and b.to_id = me))
-  order by q.created_at
-  limit 1
-  for update of q skip locked;
-
-  if partner is null then
-    insert into public.talk_queue (member_id, topic) values (me, wanted);
-    return null;
-  end if;
-
-  delete from public.talk_queue where member_id = partner;
-  insert into public.talks (topic, user_a, user_b) values (wanted, least(me, partner), greatest(me, partner)) returning id into talk_id;
-  update public.accounts set talk_count = talk_count + 1 where id in (me, partner);
-  insert into public.daily_usage as u (member_id, date, talks)
-  select m, (now() at time zone 'Asia/Tokyo')::date, 1 from unnest(array[least(me, partner), greatest(me, partner)]) m
-  on conflict (member_id, date) do update set talks = u.talks + 1;
-  return talk_id;
-end $$;
-
--- 新しくトークを始められる相手か。停止中、ブロック、前に話した人を除く
+-- トークを申し込める相手か。凍結、ブロック、前に話した人、もう申し込んだ人、返事を待っている人を除く
 create function is_new_partner(member uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
   select member <> (select auth.uid()) and public.can_see(member)
     and not exists (select 1 from public.talks t where t.user_a = least(member, (select auth.uid())) and t.user_b = greatest(member, (select auth.uid())))
+    and not exists (select 1 from public.talk_requests r where r.from_id = (select auth.uid()) and r.to_id = member)
+    and not exists (select 1 from public.talk_requests r where r.from_id = member and r.to_id = (select auth.uid()) and r.status = 'pending' and r.created_at > now() - interval '7 days')
 $$;
 
 -- 都道府県と趣味でさがす。null はすべて
@@ -456,13 +416,30 @@ language sql stable security definer set search_path = '' as $$
   limit least(greatest(max_rows, 1), 100)
 $$;
 
--- さがした相手とトークを始める。回数は始めた側だけ数える
-create function start_talk_with(target uuid, wanted text) returns uuid
+-- 自分の申し込み。送った側には、断られても期限の7日までは返事待ちとして返す
+create function my_requests()
+returns table (request_id uuid, incoming boolean, topic text, requested_at timestamptz, id uuid, nickname text, avatar text, photo_path text, bio text, topics text[], prefecture text)
+language sql stable security definer set search_path = '' as $$
+  select r.id, r.to_id = (select auth.uid()), r.topic, r.created_at, p.id, p.nickname, p.avatar, case when p.photo_approved then p.photo_path end, p.bio, p.topics, p.prefecture
+  from public.talk_requests r
+  join public.profiles p on p.id = case when r.to_id = (select auth.uid()) then r.from_id else r.to_id end
+  join public.accounts a on a.id = p.id
+  where public.is_verified_member() and r.created_at > now() - interval '7 days' and a.status = 'active'
+    and (
+      (r.to_id = (select auth.uid()) and r.status = 'pending' and public.can_see(r.from_id))
+      or (r.from_id = (select auth.uid()) and r.status in ('pending', 'declined')
+        and not exists (select 1 from public.blocks b where b.from_id = r.from_id and b.to_id = r.to_id))
+    )
+  order by r.created_at desc
+$$;
+
+-- トークを申し込む。相手が OK するまで始まらない。返事を待てるのは一度に10人まで
+create function request_talk(target uuid, wanted text) returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare
   me uuid := auth.uid();
   used integer;
-  talk_id uuid;
+  request_id uuid;
 begin
   if not public.is_verified_member() or not exists (select 1 from public.profiles where id = me)
     or not exists (select 1 from public.profiles where id = target) or not public.is_new_partner(target) then
@@ -471,14 +448,34 @@ begin
   insert into public.daily_usage as u (member_id, date, talks) values (me, (now() at time zone 'Asia/Tokyo')::date, 1)
   on conflict (member_id, date) do update set talks = u.talks + 1 returning u.talks into used;
   if used > 3 and not public.is_premium(me) then raise exception 'talk limit' using errcode = 'P0001'; end if;
-  insert into public.talks (topic, user_a, user_b) values (wanted, least(me, target), greatest(me, target)) returning id into talk_id;
+  if (select count(*) from public.my_requests() where not incoming) >= 10 then raise exception 'too many requests' using errcode = 'P0001'; end if;
+  insert into public.talk_requests (from_id, to_id, topic) values (me, target, wanted) returning id into request_id;
+  update public.accounts set talk_count = talk_count + 1 where id = me;
+  return request_id;
+end $$;
+
+-- 届いた申し込みに返事をする。OK ならトークの id、断ったら null を返す
+create function answer_request(target_request uuid, accept boolean) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := auth.uid();
+  request public.talk_requests;
+  talk_id uuid;
+begin
+  select * into request from public.talk_requests
+  where id = target_request and to_id = me and status = 'pending' and created_at > now() - interval '7 days'
+  for update;
+  if request.id is null or not public.can_see(request.from_id) then raise exception 'not allowed' using errcode = '42501'; end if;
+  update public.talk_requests set status = case when accept then 'accepted' else 'declined' end where id = request.id;
+  if not accept then return null; end if;
+  insert into public.talks (topic, user_a, user_b) values (request.topic, least(me, request.from_id), greatest(me, request.from_id)) returning id into talk_id;
   update public.accounts set talk_count = talk_count + 1 where id = me;
   return talk_id;
 end $$;
 
-create function leave_queue() returns void
+create function cancel_request(target_request uuid) returns void
 language sql security definer set search_path = '' as $$
-  delete from public.talk_queue where member_id = (select auth.uid())
+  update public.talk_requests set status = 'cancelled' where id = target_request and from_id = (select auth.uid()) and status in ('pending', 'declined')
 $$;
 
 create function end_talk(target_talk uuid) returns void
@@ -529,6 +526,8 @@ language plpgsql security definer set search_path = '' as $$
 begin
   update public.talks set closed_at = coalesce(closed_at, now())
   where user_a = least(new.from_id, new.to_id) and user_b = greatest(new.from_id, new.to_id);
+  update public.talk_requests set status = 'declined'
+  where status = 'pending' and ((from_id = new.from_id and to_id = new.to_id) or (from_id = new.to_id and to_id = new.from_id));
   return new;
 end $$;
 create trigger blocks_close_talk after insert on blocks for each row execute function close_talk_on_block();
@@ -570,7 +569,7 @@ end $$;
 
 alter table accounts enable row level security;
 alter table profiles enable row level security;
-alter table talk_queue enable row level security;
+alter table talk_requests enable row level security;
 alter table talks enable row level security;
 alter table messages enable row level security;
 alter table blocks enable row level security;
@@ -587,9 +586,9 @@ alter table ad_daily_stats enable row level security;
 -- 既定の権限をいったん外し、必要なものだけ与える
 revoke all on all tables in schema public from anon, authenticated;
 revoke execute on all functions in schema public from public, anon, authenticated;
-grant execute on function is_admin, is_verified_member, plain_text, has_contact, has_solicitation, can_see, can_see_thread, is_campaign, list_threads, thread_photo, thread_authors, review_thread_photo, post_photos, review_post_photo, pending_photos, can_chat, start_talk, search_members, start_talk_with, leave_queue, end_talk, mark_read, talk_partners, review_photo, withdraw, record_ad_event to authenticated;
+grant execute on function is_admin, is_verified_member, plain_text, has_contact, has_solicitation, can_see, can_see_thread, is_campaign, list_threads, thread_photo, thread_authors, review_thread_photo, post_photos, review_post_photo, pending_photos, can_chat, search_members, my_requests, request_talk, answer_request, cancel_request, end_talk, mark_read, talk_partners, review_photo, withdraw, record_ad_event to authenticated;
 
-grant select on accounts, profiles, talk_queue, talks, messages, blocks, subscriptions, daily_usage, favorites, reports, ads, ad_daily_stats to authenticated;
+grant select on accounts, profiles, talks, messages, blocks, subscriptions, daily_usage, favorites, reports, ads, ad_daily_stats to authenticated;
 -- 許可前の写真の場所が漏れないよう、threads と posts の photo_path は直接読ませない
 grant select (id, thread_id, author_id, body, created_at) on posts to authenticated;
 grant select (id, topic, title, body, author_id, daily_on, reply_count, created_at, last_at) on threads to authenticated;
@@ -609,8 +608,6 @@ create policy accounts_admin_update on accounts for update to authenticated usin
 create policy profiles_read on profiles for select to authenticated using (id = (select auth.uid()) or (select is_admin()));
 create policy profiles_insert on profiles for insert to authenticated with check (id = (select auth.uid()) and (select is_verified_member()));
 create policy profiles_update on profiles for update to authenticated using (id = (select auth.uid()) and (select is_verified_member())) with check (id = (select auth.uid()));
-
-create policy talk_queue_read on talk_queue for select to authenticated using (member_id = (select auth.uid()));
 
 create policy talks_read on talks for select to authenticated using ((select auth.uid()) in (user_a, user_b) or (select is_admin()));
 

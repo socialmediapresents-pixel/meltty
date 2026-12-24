@@ -39,7 +39,7 @@ export interface Account extends ProfileInput {
   createdAt: string;
   /** 運営が写真を確認したか。写真を変えると false に戻る */
   photoApproved: boolean;
-  /** これまでに始めたトークの数。広告を出す間隔に使う */
+  /** これまでにトークを申し込んだ・受けた数。広告を出す間隔に使う */
   talkCount: number;
   /** 今日使った回数。投稿を消しても戻らない */
   usage?: DailyUsage;
@@ -62,6 +62,30 @@ export interface Talk {
   closedAt: string | null;
   lastReadAt: Record<string, string>;
 }
+
+/** トークの申し込み。相手が OK したときだけトークになる。同じ相手には一度しか送れない */
+export interface TalkRequest {
+  id: string;
+  fromId: string;
+  toId: string;
+  topic: TopicId;
+  createdAt: string;
+  /** declined は申し込んだ人に知らせず、期限まで「返事待ち」に見せる */
+  status: "pending" | "accepted" | "declined" | "cancelled";
+}
+
+export interface RequestView {
+  id: string;
+  topic: TopicId;
+  at: string;
+  partner: PublicProfile;
+}
+
+/** 相手との今の関係。new のときだけ申し込める */
+export type Relation =
+  | { state: "new" | "sent" | "closed" }
+  | { state: "received"; request: RequestView }
+  | { state: "talking"; talkId: string };
 
 export interface Message {
   id: string;

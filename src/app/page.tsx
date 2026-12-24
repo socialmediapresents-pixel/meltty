@@ -10,7 +10,7 @@ export default function Home() {
         <div className="px-6 text-center">
           <Wordmark className="text-7xl" />
           <h1 className="mt-3 font-display text-[25px] leading-snug font-bold">今日のことを、<br />だれかと少し話そう。</h1>
-          <p className="mt-2 text-sm leading-relaxed text-ink-soft">話題を選ぶだけの、1対1のおしゃべり。<br />性別は聞きません。連絡先の交換もありません。</p>
+          <p className="mt-2 text-sm leading-relaxed text-ink-soft">掲示板でみんなと、1対1でゆっくりと。<br />性別は聞きません。連絡先の交換もありません。</p>
           <p className="mt-3 text-sm font-bold text-violet">ぜんぶ無料で使えます</p>
           <div className="mt-3 space-y-3">
             <Link href="/signup" className={buttonClass("primary", "w-full")}>無料ではじめる</Link>

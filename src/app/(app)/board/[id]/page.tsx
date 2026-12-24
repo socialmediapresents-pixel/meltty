@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { Avatar } from "@/components/avatar";
+import { MemberSheet } from "@/components/member-sheet";
 import { OfficialBadge } from "@/components/official";
 import { LimitError, QuotaNote } from "@/components/plan";
 import { PhotoButton } from "@/components/photo-button";
@@ -29,6 +30,8 @@ interface Entry {
   mine: boolean;
 }
 
+const canOpen = (entry: Entry) => !entry.mine && entry.author.id !== OFFICIAL.id;
+
 export default function ThreadPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
@@ -37,6 +40,7 @@ export default function ThreadPage() {
   const [photo, setPhoto] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<Entry | null>(null);
+  const [profile, setProfile] = useState<PublicProfile | null>(null);
 
   if (detail === undefined) return <Loading />;
   if (detail === null) {
@@ -84,10 +88,11 @@ export default function ThreadPage() {
             {!thread.photoApproved && <figcaption className="mt-1.5 text-xs text-ink-soft">写真は確認中です。いまはあなたにだけ見えています。</figcaption>}
           </figure>
         )}
-        <ol className="mt-2 divide-y divide-line" aria-live="polite">
+        {entries.some(canOpen) && <p className="mt-3 text-xs text-ink-soft">アイコンを押すと、その人にトークを申し込めます。</p>}
+        <ol className="mt-1 divide-y divide-line" aria-live="polite">
           {entries.map((entry, i) => (
             <li key={entry.ref.postId ?? "first"} className="flex gap-3 py-3.5" data-testid="post">
-              <Avatar id={entry.author.avatar} photo={entry.author.photo} className="size-10" />
+              {canOpen(entry) ? <button type="button" aria-label={`${entry.author.nickname}さんのプロフィール`} onClick={() => setProfile(entry.author)} className="-m-1 self-start p-1"><Avatar id={entry.author.avatar} photo={entry.author.photo} className="size-10" /></button> : <Avatar id={entry.author.avatar} photo={entry.author.photo} className="size-10" />}
               <div className="min-w-0 flex-1">
                 <p className="flex items-baseline gap-2 text-xs text-ink-soft"><b className="truncate text-sm text-ink">{entry.author.nickname}</b>{entry.author.id === OFFICIAL.id ? <OfficialBadge /> : i === 0 && <span className="shrink-0 rounded bg-lilac px-1.5">作った人</span>}<time className="shrink-0">{formatAgo(entry.at, new Date())}</time></p>
                 <p className="mt-1 text-[15px] leading-relaxed whitespace-pre-wrap">{entry.body}</p>
@@ -121,6 +126,7 @@ export default function ThreadPage() {
           <button type="submit" aria-label="送信" disabled={!text.trim() && !photo} className="brand-gradient ml-1 grid size-12 shrink-0 place-items-center rounded-full text-white disabled:opacity-40"><SendHorizontal className="size-5" /></button>
         </div>
       </form>
+      {profile && <MemberSheet profile={profile} topic={thread.topic} onClose={() => setProfile(null)} />}
       {selected && !selected.mine && <SafetySheet profile={selected.author} post={selected.ref} onClose={() => setSelected(null)} onLeft={() => setSelected(null)} />}
       {selected?.mine && (
         <Sheet title={selected.ref.postId ? "この返信を消しますか？" : "スレッドを消しますか？"} onClose={() => setSelected(null)}>

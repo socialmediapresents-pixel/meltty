@@ -12,6 +12,10 @@ export const MAX_MESSAGE = 500;
 export const MAX_TOPICS = 5;
 export const MAX_THREAD_TITLE = 40;
 export const MAX_THREADS_PER_DAY = 5;
+/** 返事のない申し込みは、この日数で消える */
+export const REQUEST_DAYS = 7;
+/** 一度に返事を待てる人数。手当たりしだいの申し込みを防ぐ */
+export const MAX_WAITING_REQUESTS = 10;
 /** 無料プランの1日の上限。プレミアムは無制限 */
 export const FREE_TALKS_PER_DAY = 3;
 export const FREE_PHOTOS_PER_DAY = 3;

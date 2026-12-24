@@ -10,6 +10,7 @@ import { TALK_TIME } from "@/lib/daily";
 export const metadata: Metadata = { title: "もうすぐはじまります" };
 
 const PROMISES = [
+  ["突然トークは始まりません", "1対1のトークは、申し込まれた人がOKしたときだけ始まります。断っても、相手には知らされません。"],
   ["性別は聞きません", "登録でも、プロフィールでも聞きません。性別や年齢で相手をさがすこともできません。"],
   ["連絡先は送れません", "電話番号やLINEのIDなどを見つけると、自動で送信を止めます。お話はアプリの中だけです。"],
   ["困ったら、すぐに離れられます", "トークはいつでも終えられます。通報とブロックも、トークの画面からできます。"],
@@ -25,7 +26,7 @@ export default function AboutPage() {
         <div className="px-6 pt-2 text-center md:px-0 md:text-left">
           <Wordmark className="text-7xl" />
           <h1 className="mt-4 font-display text-[28px] leading-snug font-bold md:text-4xl md:leading-snug">今日のことを、<br />だれかと少し話そう。</h1>
-          <p className="mt-4 leading-relaxed text-ink-soft">話題を選んで、知らない人と1対1で話す。<br />文字だけの、おしゃべりアプリです。</p>
+          <p className="mt-4 leading-relaxed text-ink-soft">掲示板でみんなと、1対1でゆっくりと。<br />文字だけの、おしゃべりアプリです。</p>
           <p className="mt-5 text-lg font-bold">もうすぐはじまります</p>
         </div>
       </section>
@@ -42,8 +43,8 @@ export default function AboutPage() {
 
       <div className="mx-auto max-w-5xl px-6 md:px-8">
         <section className="py-14">
-          <h2 className="text-2xl font-bold">はじめ方は、話題を選ぶだけ</h2>
-          <p className="mt-2 leading-relaxed text-ink-soft">同じ話題が好きな人と、1対1でつながります。</p>
+          <h2 className="text-2xl font-bold">好きな話題から、はじめられます</h2>
+          <p className="mt-2 leading-relaxed text-ink-soft">掲示板の話題は10種類。読むだけでも大丈夫です。</p>
           <ul className="mt-6 flex flex-wrap gap-2.5">{TOPIC_IDS.map((id) => <li key={id} className="flex min-h-11 items-center gap-2 rounded-full border border-line px-4 text-sm font-bold"><span className="text-violet"><TopicIcon topic={id} className="size-5" /></span>{TOPICS[id].label}</li>)}</ul>
         </section>
 
@@ -55,7 +56,7 @@ export default function AboutPage() {
           </div>
           <div>
             <h2 className="text-2xl font-bold">毎晩{TALK_TIME.start}時は、トークタイム</h2>
-            <p className="mt-2 leading-relaxed text-ink-soft">ひとりで待つ時間を減らすために、集まる時間を決めました。</p>
+            <p className="mt-2 leading-relaxed text-ink-soft">みんなが掲示板に集まる時間を決めました。</p>
             <div className="brand-gradient mt-5 rounded-2xl p-5 text-white"><p className="text-xs font-bold">毎日</p><p className="mt-2 text-lg font-bold tabular-nums">{TALK_TIME.start}:00 〜 {TALK_TIME.end}:00</p></div>
           </div>
         </section>

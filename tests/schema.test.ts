@@ -18,6 +18,12 @@ async function as<T = Record<string, unknown>>(user: string, sql: string, params
   });
 }
 
+/** from が申し込み、to が OK する。トークの id を返す */
+async function talk(from: string, to: string, topic = "music") {
+  const [{ r }] = await as<{ r: string }>(from, "select request_talk($1, $2) r", [to, topic]) as [{ r: string }];
+  return (await as<{ t: string }>(to, "select answer_request($1, true) t", [r]))[0]!.t;
+}
+
 beforeAll(async () => {
   db = new PGlite();
   await db.exec(`
@@ -38,31 +44,17 @@ beforeAll(async () => {
     update accounts set role = 'admin' where id = '${ADMIN}';
     insert into profiles (id, nickname, avatar) select id, '会員', 'cat' from accounts where id not in ('${HANA}', '${KEN}', '${TARO}', '${MINOR}', '${ADMIN}');
     insert into profiles (id, nickname, avatar) values ('${HANA}', 'はな', 'moon'), ('${KEN}', 'けん', 'cat'), ('${TARO}', 'たろう', 'dog');
-    insert into talk_queue (member_id, topic, created_at)
-    select id, (array['chat','music','food','game','pet'])[1 + right(id::text, 5)::int % 5], now() - right(id::text, 5)::int * interval '1 second'
-    from accounts where id not in ('${HANA}', '${KEN}', '${TARO}', '${MINOR}', '${ADMIN}');
     analyze;
   `);
 }, 60_000); // 5万人分の登録で、連絡先の判定が10万回動くため
 afterAll(() => db.close());
 
 describe("Supabase 用スキーマ", () => {
-  it("5万人が待っていても、話し相手が短時間で決まる", async () => {
-    const started = performance.now();
-    const [row] = await as<{ t: string }>(TARO, "select start_talk('music') t");
-    const elapsed = performance.now() - started;
-    expect(row?.t).toBeTruthy();
+  it("申し込んで相手がOKした2人だけが会話できる", async () => {
+    await talk(TARO, id(10));
     const [partner] = await as(TARO, "select * from talk_partners()");
     expect(Object.keys(partner!).sort()).toEqual(["avatar", "bio", "id", "nickname", "photo_path", "prefecture", "talk_id", "topic", "topics"]);
-    console.info(`相手決め: ${elapsed.toFixed(0)}ms / 50,000人待ち`);
-    expect(elapsed).toBeLessThan(1000);
-  });
-
-  it("同じ話題を選んだ2人がつながり、当事者だけが会話できる", async () => {
-    const start = async (who: string) => (await as<{ t: string | null }>(who, "select start_talk('movie') t"))[0]!.t;
-    expect(await start(HANA)).toBeNull();
-    const talkId = await start(KEN);
-    expect(talkId).toBeTruthy();
+    const talkId = await talk(HANA, KEN, "movie");
     const send = (from: string, sender = from, body = "こんにちは") => as(from, "insert into messages (talk_id, sender_id, body) values ($1, $2, $3)", [talkId, sender, body]);
     await send(KEN);
     await expect(send(TARO)).rejects.toThrow();
@@ -89,11 +81,8 @@ describe("Supabase 用スキーマ", () => {
     await as(HANA, "insert into blocks (from_id, to_id) values ($1, $2)", [HANA, KEN]);
     await expect(send(KEN)).rejects.toThrow();
     expect(await as(KEN, "select * from talk_partners()")).toHaveLength(0);
-    // 一度話した人とは、同じ話題を選んでも二度つながらない
-    expect(await start(HANA)).toBeNull();
-    expect(await start(KEN)).toBeNull();
-    await as(HANA, "select leave_queue()");
-    expect(await as(HANA, "select * from talk_queue")).toHaveLength(0);
+    // 一度話した人には、もう申し込めない
+    for (const [from, to] of [[HANA, KEN], [KEN, HANA]]) await expect(as(from!, "select request_talk($1, 'movie')", [to])).rejects.toThrow("not allowed");
   });
 
   it("トークを終えると、どちらからも送れなくなる", async () => {
@@ -102,6 +91,43 @@ describe("Supabase 用スキーマ", () => {
     expect(await as(TARO, "select * from talk_partners()")).toHaveLength(1);
     await as(TARO, "select end_talk($1)", [talk_id]);
     await expect(as(TARO, "insert into messages (talk_id, sender_id, body) values ($1, $2, 'a')", [talk_id, TARO])).rejects.toThrow();
+  });
+
+  it("OKできるのは申し込まれた人だけで、断られたことは申し込んだ人に分からない", async () => {
+    const [A, B, C, D] = [id(500), id(501), id(502), id(503)] as [string, string, string, string];
+    const ask = async (from: string, to: string) => (await as<{ r: string }>(from, "select request_talk($1, 'food') r", [to]))[0]!.r;
+    const mine = (who: string) => as<{ id: string; incoming: boolean }>(who, "select id, incoming from my_requests()");
+    const request = await ask(A, B);
+    expect([await mine(A), await mine(B), await mine(C)]).toEqual([[{ id: B, incoming: false }], [{ id: A, incoming: true }], []]);
+    for (const who of [A, C]) await expect(as(who, "select answer_request($1, true)", [request])).rejects.toThrow("not allowed");
+    await expect(ask(B, A)).rejects.toThrow("not allowed");
+    await expect(as(A, "select status from talk_requests")).rejects.toThrow("permission denied");
+    await expect(ask(A, MINOR)).rejects.toThrow("not allowed");
+    await as(B, "select answer_request($1, false)", [request]);
+    expect([await mine(A), await mine(B)]).toEqual([[{ id: B, incoming: false }], []]);
+    await expect(as(B, "select answer_request($1, true)", [request])).rejects.toThrow("not allowed");
+    expect(await as(A, "select * from talk_partners()")).toHaveLength(0);
+    // ブロックされても、返事待ちに見えたまま
+    const blocked = await ask(A, C);
+    await as(C, "insert into blocks (from_id, to_id) values ($1, $2)", [C, A]);
+    expect(await mine(A)).toHaveLength(2);
+    await expect(as(C, "select answer_request($1, true)", [blocked])).rejects.toThrow("not allowed");
+    // 取り消しと期限
+    await as(A, "select cancel_request($1)", [request]);
+    expect(await mine(A)).toEqual([{ id: C, incoming: false }]);
+    await expect(ask(A, B)).rejects.toThrow("not allowed");
+    const late = await ask(A, D);
+    await db.query("update talk_requests set created_at = now() - interval '7 days' where id = $1", [late]);
+    expect(await mine(D)).toHaveLength(0);
+    await expect(as(D, "select answer_request($1, true)", [late])).rejects.toThrow("not allowed");
+  });
+
+  it("返事を待てるのは一度に10人まで", async () => {
+    const ME = id(600);
+    await db.query("insert into subscriptions values ($1, 'sub_600', now() + interval '1 month')", [ME]);
+    for (let i = 1; i <= 10; i++) await as(ME, "select request_talk($1, 'music')", [id(600 + i)]);
+    await expect(as(ME, "select request_talk($1, 'music')", [id(611)])).rejects.toThrow("too many requests");
+    expect(await as(ME, "select talks from daily_usage")).toEqual([{ talks: 10 }]);
   });
 
   it("掲示板：募集や連絡先は書けず、他人の投稿は消せず、ブロックした人の投稿は見えない", async () => {
@@ -158,7 +184,8 @@ describe("Supabase 用スキーマ", () => {
 
   it("無料は1日にトーク3人・写真3枚まで。契約は自分では書き換えられない", async () => {
     const [ME] = [id(100)];
-    const talk = () => as(ME, "select start_talk('music') t");
+    let next = 1000;
+    const talk = () => as(ME, "select request_talk($1, 'music')", [id(next++)]);
     const photo = async () => {
       const [t] = await as<{ id: string }>(ME, "insert into threads (topic, title, body, author_id, photo_path) values ('chat', 'a', 'a', $1, 'x.jpg') returning id", [ME]);
       await as(ME, "delete from threads where id = $1", [t!.id]);
@@ -191,7 +218,7 @@ describe("Supabase 用スキーマ", () => {
     console.info(`会員さがし: ${elapsed.toFixed(0)}ms / 50,000人`);
     expect(elapsed).toBeLessThan(1000);
 
-    const start = (target: string) => as<{ t: string }>(ME, "select start_talk_with($1, 'music') t", [target]);
+    const start = (target: string) => as<{ t: string }>(ME, "select request_talk($1, 'music') t", [target]);
     expect((await start(OSAKA))[0]!.t).toBeTruthy();
     await expect(start(OSAKA)).rejects.toThrow("not allowed");
     await expect(start(ME)).rejects.toThrow("not allowed");
@@ -209,10 +236,12 @@ describe("Supabase 用スキーマ", () => {
   it("登録から1か月は、契約がなくても上限がない", async () => {
     const ME = id(300);
     await db.query("update accounts set created_at = now() - interval '20 days' where id = $1", [ME]);
-    for (let i = 0; i < 4; i++) await as(ME, "select start_talk('music')");
+    let next = 2000;
+    const talk = () => as(ME, "select request_talk($1, 'music')", [id(next++)]);
+    for (let i = 0; i < 4; i++) await talk();
     await expect(as(ME, "update accounts set created_at = now() where id = $1", [ME])).rejects.toThrow("permission denied");
     await db.query("update accounts set created_at = now() - interval '40 days' where id = $1", [ME]);
-    await expect(as(ME, "select start_talk('music')")).rejects.toThrow("talk limit");
+    await expect(talk()).rejects.toThrow("talk limit");
   });
 
   it("今日のお題は運営だけが出せて、会員は読んで返信できる", async () => {
@@ -233,7 +262,9 @@ describe("Supabase 用スキーマ", () => {
     expect(freeByDefault).toEqual([{ goal: null, ended_at: null }]); // 何も設定しなければ、ずっと全員無料
     expect(await as(ME, "select is_campaign() c")).toEqual([{ c: false }]); // 5万人いるので、もう終わっている
     await db.query("update campaign set ended_at = null, goal = 100000");
-    for (let i = 0; i < 4; i++) await as(ME, "select start_talk('music')");
+    let next = 2000;
+    const talk = () => as(ME, "select request_talk($1, 'music')", [id(next++)]);
+    for (let i = 0; i < 4; i++) await talk();
     await expect(as(ME, "update campaign set goal = 1")).rejects.toThrow("permission denied");
     await db.query("update accounts set age_verified_at = now() where id = $1", [ME]);
     expect(await as(ME, "select is_campaign() c")).toEqual([{ c: true }]);
@@ -243,11 +274,11 @@ describe("Supabase 用スキーマ", () => {
     await db.query("update campaign set goal = 1000");
     await db.query("update accounts set age_verified_at = now() where id = $1", [ME]);
     expect(await as(ME, "select is_campaign() c")).toEqual([{ c: false }]);
-    await expect(as(ME, "select start_talk('music')")).rejects.toThrow("talk limit");
+    await expect(talk()).rejects.toThrow("talk limit");
   });
 
   it("年齢確認前の人は何もできず、自分で確認済みにもできない", async () => {
-    await expect(as(MINOR, "select start_talk('movie')")).rejects.toThrow();
+    await expect(as(MINOR, "select request_talk($1, 'movie')", [TARO])).rejects.toThrow("not allowed");
     await expect(as(MINOR, "update accounts set age_verified_at = now()")).rejects.toThrow();
     await expect(as(MINOR, "insert into profiles (id, nickname, avatar) values ($1, 'a', 'cat')", [MINOR])).rejects.toThrow();
   });
@@ -266,7 +297,7 @@ describe("Supabase 用スキーマ", () => {
     await as(TARO, "insert into reports (reporter_id, target_id, reason) values ($1, $2, 'dating')", [TARO, HANA]);
     expect(await as(ADMIN, "select * from reports")).toHaveLength(1);
     await as(ADMIN, "update accounts set status = 'suspended' where id = $1", [HANA]);
-    await expect(as(HANA, "select start_talk('movie')")).rejects.toThrow();
+    await expect(as(HANA, "select request_talk($1, 'movie')", [TARO])).rejects.toThrow("not allowed");
   });
 
   it("広告の表示とクリックを日ごとに集計する", async () => {
@@ -280,7 +311,7 @@ describe("Supabase 用スキーマ", () => {
 
   it("退会すると関連データが消える", async () => {
     await as(KEN, "select withdraw()");
-    for (const sql of ["profiles where id = $1", "talk_queue where member_id = $1", "talks where $1 in (user_a, user_b)", "messages where sender_id = $1"]) {
+    for (const sql of ["profiles where id = $1", "talk_requests where $1 in (from_id, to_id)", "talks where $1 in (user_a, user_b)", "messages where sender_id = $1"]) {
       expect((await db.query(`select 1 from ${sql}`, [KEN])).rows).toHaveLength(0);
     }
   });

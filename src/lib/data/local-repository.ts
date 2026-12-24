@@ -1,12 +1,11 @@
 import { adPerformance, isAdRunning, isTalkAdDue, revenueReport } from "../ads";
 import {
-  AVATARS, PREFECTURES, FREE_PHOTOS_PER_DAY, FREE_TALKS_PER_DAY, DEMO_EMAIL_DOMAIN, DEMO_PASSWORD, MAX_BIO, MAX_MESSAGE, MAX_NICKNAME, MAX_THREADS_PER_DAY, MAX_THREAD_TITLE, MAX_TOPICS, MEMBER_GOAL, MIN_AGE, PREMIUM_ENABLED,
+  AVATARS, PREFECTURES, FREE_PHOTOS_PER_DAY, FREE_TALKS_PER_DAY, DEMO_EMAIL_DOMAIN, DEMO_PASSWORD, MAX_BIO, MAX_MESSAGE, MAX_NICKNAME, MAX_THREADS_PER_DAY, MAX_THREAD_TITLE, MAX_TOPICS, MAX_WAITING_REQUESTS, MEMBER_GOAL, MIN_AGE, PREMIUM_ENABLED, REQUEST_DAYS,
   TALKS_PER_AD, TOPICS, isTopic, type TopicId,
 } from "../constants";
 import { findContact, findSplitPhone, isSolicitation } from "../contact-guard";
 import { OFFICIAL, dailyId, dailyThread } from "../daily";
 import { ageOn, dateKey, isDateKey } from "../date";
-import { hash } from "../hash";
 import { isPhotoData, type PhotoKind } from "../photo-file";
 import { LIMIT_HINT, nextRenewal, planStatus, usageOn } from "../plan";
 import { createSeedAds, createSeedStats } from "../seed/ads";
@@ -14,7 +13,7 @@ import { createSeedBoard } from "../seed/board";
 import { createSeedMembers, type SeedMember } from "../seed/members";
 import type {
   Account, Ad, AdDailyStat, AdInput, AdPlacement, Block, MemberRow, MemberStatus, Message, ProfileInput,
-  PendingPhoto, Post, PostRef, PublicProfile, Report, ReportReason, ReportView, Talk, TalkDetail, TalkSummary, Thread, ThreadDetail,
+  PendingPhoto, Post, PostRef, PublicProfile, Relation, Report, ReportReason, ReportView, RequestView, Talk, TalkDetail, TalkRequest, TalkSummary, Thread, ThreadDetail,
   ThreadInput, ThreadSort, ThreadSummary,
 } from "../types";
 import { AppError, type AdminOverview, type KoiroRepository, type MemberQuery, type MemberSearch, type SignUpInput, type StartedTalk } from "./repository";
@@ -29,6 +28,7 @@ interface Db {
   suspendedSeedIds: string[];
   talks: Talk[];
   messages: Message[];
+  requests: TalkRequest[];
   threads: Thread[];
   posts: Post[];
   blocks: Block[];
@@ -84,6 +84,15 @@ function demoAccount(id: string, patch: Partial<Account>): Account {
   };
 }
 
+/** 返事のしかたを試せるよう、デモ会員に1件ずつ届けておく */
+function createSeedRequests(now: Date): TalkRequest[] {
+  const createdAt = new Date(now.getTime() - 40 * 60_000).toISOString();
+  return [
+    { id: "request-a", fromId: "seed-14", toId: "demo-a", topic: "food", createdAt, status: "pending" },
+    { id: "request-b", fromId: "seed-15", toId: "demo-b", topic: "music", createdAt, status: "pending" },
+  ];
+}
+
 function createDb(now: Date): Db {
   const ads = createSeedAds(now);
   const at = (minutesAgo: number) => new Date(now.getTime() - minutesAgo * 60_000).toISOString();
@@ -103,6 +112,7 @@ function createDb(now: Date): Db {
       { id: "message-a", talkId: "talk-a", senderId: "seed-12", body: TOPICS.movie.opener, at: at(120) },
       { id: "message-b", talkId: "talk-b", senderId: "seed-13", body: TOPICS.book.opener, at: at(120) },
     ],
+    requests: createSeedRequests(now),
     ...createSeedBoard(now),
     blocks: [],
     reports: [
@@ -161,6 +171,7 @@ export class LocalRepository implements KoiroRepository {
       }
     }
     if (db && raw) {
+      db.requests ??= createSeedRequests(this.now()); // 申し込みの機能ができる前に保存されたデータ
       this.cache = { raw, db };
       return db;
     }
@@ -325,6 +336,7 @@ export class LocalRepository implements KoiroRepository {
       db.talks = db.talks.filter((t) => !closed.has(t.id));
       db.messages = db.messages.filter((m) => !closed.has(m.talkId));
       db.blocks = db.blocks.filter((b) => !mine(b));
+      db.requests = db.requests.filter((r) => !mine(r));
       for (const t of db.threads.filter((x) => x.authorId === me.id)) removePost(db, { threadId: t.id, postId: null });
       db.posts = db.posts.filter((p) => p.authorId !== me.id);
       for (const t of db.threads) t.favoritedBy = t.favoritedBy.filter((id) => id !== me.id);
@@ -371,7 +383,7 @@ export class LocalRepository implements KoiroRepository {
 
   private checkQuota(db: Db, me: Account, kind: "talks" | "photos") {
     const plan = planStatus(me, dateKey(this.now()), this.isCampaign(db));
-    if (kind === "talks" && plan.talksLeft === 0) throw new AppError(`無料で始められる新しいトークは、1日${FREE_TALKS_PER_DAY}人までです。${LIMIT_HINT}`);
+    if (kind === "talks" && plan.talksLeft === 0) throw new AppError(`無料で送れるトークの申し込みは、1日${FREE_TALKS_PER_DAY}人までです。${LIMIT_HINT}`);
     if (kind === "photos" && plan.photosLeft === 0) throw new AppError(`無料で送れる写真は、1日${FREE_PHOTOS_PER_DAY}枚までです。${LIMIT_HINT}`);
   }
 
@@ -383,42 +395,45 @@ export class LocalRepository implements KoiroRepository {
 
   // ---- トーク ----
 
-  /**
-   * 選んだ話題で話せる人を、アプリが1人決める。前に話した人とは二度つながらない。
-   * 試作品では架空会員がいつでも待っている。架空会員がいなければ、同じブラウザのほかの会員とつなぐ。
-   */
-  async startTalk(topic: TopicId): Promise<StartedTalk> {
-    if (!isTopic(topic)) throw new AppError("話題を選んでください。");
-    const before = this.read();
-    this.checkQuota(before, this.memberOf(before), "talks");
-    await new Promise((resolve) => setTimeout(resolve, this.replyDelayMs));
-    return this.write((db) => {
-      const me = this.memberOf(db);
-      const partners = this.newPartners(db, me).filter((m) => m.topics.includes(topic));
-      const seeds = partners.filter((m) => this.seedById.has(m.id));
-      const partner = seeds.length ? seeds[hash(`${me.id}-${me.talkCount}`) % seeds.length] : partners[0];
-      if (!partner) throw new AppError("いまこの話題で話せる人がいません。別の話題を選んでください。");
-      return this.openNewTalk(db, me, partner.id, topic);
-    });
-  }
-
-  /** これから話せる会員。本人、前に話した人、ブロックした・された人、凍結された人を除く */
+  /** 申し込める会員。本人、前に話した人、やり取り中の人、ブロックした・された人、凍結された人を除く */
   private newPartners(db: Db, me: Account) {
     const met = new Set(db.talks.filter((t) => t.memberIds.includes(me.id)).map((t) => partnerId(t, me.id)));
+    for (const r of db.requests) {
+      if (r.fromId === me.id) met.add(r.toId);
+      else if (r.toId === me.id && this.isWaiting(r)) met.add(r.fromId);
+    }
     const members = db.accounts.filter((a) => a.role === "member" && a.ageVerifiedAt && a.avatar);
     return [...members, ...this.seeds].filter((m) => m.id !== me.id && !met.has(m.id) && !this.isBlocked(db, me.id, m.id) && this.statusOf(db, m.id) === "active");
   }
 
-  private openNewTalk(db: Db, me: Account, partner: string, topic: TopicId): StartedTalk {
-    this.useQuota(db, me, "talks");
-    const at = this.now().toISOString();
-    const talk: Talk = { id: newId(), topic, memberIds: [me.id, partner], createdAt: at, closedAt: null, lastReadAt: {} };
-    db.talks.push(talk);
+  private isFresh(r: TalkRequest) {
+    return this.now().getTime() - Date.parse(r.createdAt) < REQUEST_DAYS * 86_400_000;
+  }
+
+  private isWaiting(r: TalkRequest) {
+    return r.status === "pending" && this.isFresh(r);
+  }
+
+  /** 断られたことやブロックされたことが伝わらないよう、送った側には期限まで返事待ちに見せる */
+  private sentRequests(db: Db, me: Account) {
+    return db.requests.filter((r) => r.fromId === me.id && (r.status === "pending" || r.status === "declined") && this.isFresh(r)
+      && this.statusOf(db, r.toId) === "active" && !db.blocks.some((b) => b.fromId === me.id && b.toId === r.toId));
+  }
+
+  private receivedRequests(db: Db, me: Account) {
+    return db.requests.filter((r) => r.toId === me.id && this.isWaiting(r) && this.canSee(db, me, r.fromId));
+  }
+
+  private requestView(db: Db, r: TalkRequest, partner: string): RequestView[] {
+    const profile = this.profileOf(db, partner);
+    return profile ? [{ id: r.id, topic: r.topic, at: r.createdAt, partner: profile }] : [];
+  }
+
+  /** 申し込みと返事を3回するごとに1枚 */
+  private countTalk(db: Db, me: Account): Ad | null {
     me.talkCount += 1;
-    if (this.seedById.has(partner)) db.messages.push({ id: newId(), talkId: talk.id, senderId: partner, body: TOPICS[topic].opener, at });
     const ads = this.runningAds(db, "talk");
-    const ad = isTalkAdDue(me.talkCount) ? (ads[(me.talkCount / TALKS_PER_AD - 1) % ads.length] ?? null) : null;
-    return { talk, ad };
+    return isTalkAdDue(me.talkCount) ? (ads[(me.talkCount / TALKS_PER_AD - 1) % ads.length] ?? null) : null;
   }
 
   async searchMembers({ prefecture, topic, limit }: MemberSearch) {
@@ -427,12 +442,84 @@ export class LocalRepository implements KoiroRepository {
     return { rows: found.slice(0, limit).flatMap((m) => this.profileOf(db, m.id) ?? []), total: found.length };
   }
 
-  async startTalkWith(memberId: string, topic: TopicId) {
+  async getRelation(memberId: string): Promise<Relation> {
+    const db = this.read();
+    const me = this.memberOf(db);
+    const talk = db.talks.find((t) => t.memberIds.includes(me.id) && t.memberIds.includes(memberId) && !t.closedAt);
+    if (talk && this.statusOf(db, memberId) === "active" && memberId !== me.id) return { state: "talking", talkId: talk.id };
+    const [request] = this.receivedRequests(db, me).filter((r) => r.fromId === memberId).flatMap((r) => this.requestView(db, r, r.fromId));
+    if (request) return { state: "received", request };
+    if (this.sentRequests(db, me).some((r) => r.toId === memberId)) return { state: "sent" };
+    return { state: this.newPartners(db, me).some((m) => m.id === memberId) ? "new" : "closed" };
+  }
+
+  async requestTalk(memberId: string, topic: TopicId) {
     if (!isTopic(topic)) throw new AppError("話題を選んでください。");
+    const { id, ad } = this.write((db) => {
+      const me = this.memberOf(db);
+      if (!this.newPartners(db, me).some((m) => m.id === memberId)) throw new AppError("この人には、トークを申し込めません。");
+      if (this.sentRequests(db, me).length >= MAX_WAITING_REQUESTS) throw new AppError(`返事を待てるのは、一度に${MAX_WAITING_REQUESTS}人までです。返事が来てから、またはどれかを取り消してから申し込んでください。`);
+      this.useQuota(db, me, "talks");
+      const request: TalkRequest = { id: newId(), fromId: me.id, toId: memberId, topic, createdAt: this.now().toISOString(), status: "pending" };
+      db.requests.push(request);
+      return { id: request.id, ad: this.countTalk(db, me) };
+    });
+    if (this.seedById.has(memberId)) setTimeout(() => this.autoAccept(id), this.replyDelayMs);
+    return ad;
+  }
+
+  /** 架空会員は、申し込まれると必ず OK する。相手が人のときは動かない */
+  private autoAccept(requestId: string) {
+    const db = this.read();
+    const request = db.requests.find((r) => r.id === requestId);
+    if (!request || !this.isWaiting(request) || this.statusOf(db, request.toId) === "suspended") return;
+    this.write((next) => void this.openNewTalk(next, next.requests.find((r) => r.id === requestId)!));
+  }
+
+  private openNewTalk(db: Db, request: TalkRequest): Talk {
+    request.status = "accepted";
+    const { topic, fromId, toId } = request;
+    const at = this.now().toISOString();
+    const talk: Talk = { id: newId(), topic, memberIds: [fromId, toId], createdAt: at, closedAt: null, lastReadAt: {} };
+    db.talks.push(talk);
+    const seed = [fromId, toId].find((id) => this.seedById.has(id));
+    if (seed) db.messages.push({ id: newId(), talkId: talk.id, senderId: seed, body: TOPICS[topic].opener, at });
+    return talk;
+  }
+
+  async listRequests() {
+    const db = this.read();
+    const me = this.memberOf(db);
+    const newest = (a: RequestView, b: RequestView) => b.at.localeCompare(a.at);
+    return {
+      received: this.receivedRequests(db, me).flatMap((r) => this.requestView(db, r, r.fromId)).sort(newest),
+      sent: this.sentRequests(db, me).flatMap((r) => this.requestView(db, r, r.toId)).sort(newest),
+    };
+  }
+
+  private received(db: Db, me: Account, requestId: string): TalkRequest {
+    const request = this.receivedRequests(db, me).find((r) => r.id === requestId);
+    if (!request) throw new AppError("この申し込みは、もう受けられません。");
+    return request;
+  }
+
+  async acceptRequest(requestId: string): Promise<StartedTalk> {
     return this.write((db) => {
       const me = this.memberOf(db);
-      if (!this.newPartners(db, me).some((m) => m.id === memberId)) throw new AppError("この人とは新しいトークを始められません。");
-      return this.openNewTalk(db, me, memberId, topic);
+      const talk = this.openNewTalk(db, this.received(db, me, requestId));
+      return { talk, ad: this.countTalk(db, me) };
+    });
+  }
+
+  async declineRequest(requestId: string) {
+    this.write((db) => void (this.received(db, this.memberOf(db), requestId).status = "declined"));
+  }
+
+  async cancelRequest(requestId: string) {
+    this.write((db) => {
+      const request = this.sentRequests(db, this.memberOf(db)).find((r) => r.id === requestId);
+      if (!request) throw new AppError("この申し込みは、もう取り消せません。");
+      request.status = "cancelled";
     });
   }
 
@@ -652,6 +739,7 @@ export class LocalRepository implements KoiroRepository {
       const at = this.now().toISOString();
       if (!db.blocks.some((b) => b.fromId === me.id && b.toId === targetId)) db.blocks.push({ fromId: me.id, toId: targetId, at });
       for (const t of db.talks) if (t.memberIds.includes(me.id) && t.memberIds.includes(targetId)) t.closedAt ??= at;
+      for (const r of db.requests) if (r.status === "pending" && [r.fromId, r.toId].includes(me.id) && [r.fromId, r.toId].includes(targetId)) r.status = "declined";
     });
   }
 

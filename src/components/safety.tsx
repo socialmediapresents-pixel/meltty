@@ -41,7 +41,7 @@ export function SafetySheet({ profile, talkId, post, onClose, onLeft }: { profil
         )}
         {step === "end" && (
           <>
-            <p className="text-sm leading-relaxed">このトークは、お互いに開けなくなります。同じ人とは、もう一度つながることはありません。</p>
+            <p className="text-sm leading-relaxed">このトークは、お互いに開けなくなります。同じ人とは、もう一度トークを始められません。</p>
             <Button onClick={end} className="w-full">トークを終える</Button>
             <Button variant="secondary" onClick={() => setStep("menu")} className="w-full">やめる</Button>
           </>

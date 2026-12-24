@@ -4,7 +4,7 @@ import type { PhotoKind } from "../photo-file";
 import type { PlanStatus } from "../plan";
 import type {
   Account, Ad, AdInput, AdPlacement, MemberRow, MemberStatus, ProfileInput, PublicProfile,
-  PendingPhoto, PostRef, ReportReason, ReportView, Talk, TalkDetail, TalkSummary, ThreadDetail, ThreadInput, ThreadSort, ThreadSummary,
+  PendingPhoto, PostRef, Relation, ReportReason, ReportView, RequestView, Talk, TalkDetail, TalkSummary, ThreadDetail, ThreadInput, ThreadSort, ThreadSummary,
 } from "../types";
 
 /** 画面にそのまま表示できる日本語メッセージを持つエラー */
@@ -71,12 +71,16 @@ export interface KoiroRepository {
   startPremium(): Promise<void>;
   cancelPremium(): Promise<void>;
 
-  /** 話題だけを選び、相手はアプリが決める */
-  startTalk(topic: TopicId): Promise<StartedTalk>;
-  /** 都道府県と趣味でさがす。性別や年齢ではさがせない。前に話した人は出ない */
+  /** 都道府県と趣味でさがす。性別や年齢ではさがせない。前に話した人と、もう申し込んだ人は出ない */
   searchMembers(query: MemberSearch): Promise<{ rows: PublicProfile[]; total: number }>;
-  /** さがした相手とトークを始める */
-  startTalkWith(memberId: string, topic: TopicId): Promise<StartedTalk>;
+  getRelation(memberId: string): Promise<Relation>;
+  /** トークを申し込む。相手が OK するまで始まらない。広告を出さない回は null を返す */
+  requestTalk(memberId: string, topic: TopicId): Promise<Ad | null>;
+  listRequests(): Promise<{ received: RequestView[]; sent: RequestView[] }>;
+  acceptRequest(requestId: string): Promise<StartedTalk>;
+  /** 断ったことは、申し込んだ人に知らせない */
+  declineRequest(requestId: string): Promise<void>;
+  cancelRequest(requestId: string): Promise<void>;
   endTalk(talkId: string): Promise<void>;
   listTalks(): Promise<TalkSummary[]>;
   getTalk(talkId: string): Promise<TalkDetail | null>;
@@ -84,7 +88,7 @@ export interface KoiroRepository {
   sendMessage(talkId: string, body: string): Promise<void>;
   markRead(talkId: string): Promise<void>;
 
-  /** 掲示板。会員全員が読み書きする。投稿者と1対1のトークを始める手段は用意しない */
+  /** 掲示板。会員全員が読み書きする。投稿者にはトークを申し込める */
   /** 運営が毎日1つ出すお題。一覧とは別に、先頭に出す */
   getDailyThread(): Promise<ThreadSummary | null>;
   listThreads(sort: ThreadSort, text: string): Promise<ThreadSummary[]>;

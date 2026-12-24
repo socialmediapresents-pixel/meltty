@@ -25,9 +25,9 @@ export function DailyCard() {
 
 const { start, end } = TALK_TIME;
 const MESSAGES = {
-  before: [`今夜${start}時からトークタイム`, `毎日${start}〜${end}時は、集まって話す時間です。`],
-  now: ["いまはトークタイムです", `${end}時まで。話題を選んで、話してみましょう。`],
-  after: [`次のトークタイムは、明日${start}時から`, `毎日${start}〜${end}時は、集まって話す時間です。`],
+  before: [`今夜${start}時からトークタイム`, `毎日${start}〜${end}時は、みんなが掲示板に集まる時間です。`],
+  now: ["いまはトークタイムです", `${end}時まで。お題やスレッドに、ひとこと書いてみましょう。`],
+  after: [`次のトークタイムは、明日${start}時から`, `毎日${start}〜${end}時は、みんなが掲示板に集まる時間です。`],
 };
 
 export function TalkTimeCard() {
@@ -38,7 +38,7 @@ export function TalkTimeCard() {
   }, []);
   const [title, body] = MESSAGES[state];
   return (
-    <section data-testid="talk-time" className={`mb-4 flex items-center gap-3 rounded-2xl p-3.5 ${state === "now" ? "brand-gradient text-white" : "bg-lilac"}`}>
+    <section data-testid="talk-time" className={`mt-3 mb-1 flex items-center gap-3 rounded-2xl p-3.5 ${state === "now" ? "brand-gradient text-white" : "bg-lilac"}`}>
       <Clock aria-hidden className={`size-6 shrink-0 ${state === "now" ? "" : "text-violet"}`} />
       <div><h2 className="flex items-center gap-2 text-[15px] font-bold">{title}{state !== "now" && <OfficialBadge />}</h2><p className="mt-0.5 text-xs">{body}</p></div>
     </section>

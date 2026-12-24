@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { DEMO_PASSWORD, TOPICS } from "@/lib/constants";
+import { DEMO_PASSWORD, TOPICS, type TopicId } from "@/lib/constants";
 import { LocalRepository } from "@/lib/data/local-repository";
 import { findContact, isSolicitation } from "@/lib/contact-guard";
 import { dailyThread, talkTime } from "@/lib/daily";
@@ -35,14 +35,27 @@ async function register(name: string) {
   await repo.saveProfile({ ...PROFILE, nickname: name });
   return (await repo.getMe())!.id;
 }
-/** 架空会員がいない状態で、2人をデモ会員が選んでいない「旅の思い出」でつなぐ */
+/** 架空会員がいない状態で、ken が hana に申し込み、hana が OK する。最後は ken でログインしている */
 async function pair() {
   repo = create([]);
   const hana = await register("hana");
-  await repo.signOut();
   const ken = await register("ken");
-  const { talk } = await repo.startTalk("travel");
+  await repo.requestTalk(hana, "travel");
+  await login("hana");
+  const { talk } = await repo.acceptRequest((await repo.listRequests()).received[0]!.id);
+  await login("ken");
   return { hana, ken, talkId: talk.id };
+}
+/** まだ話していない架空会員に申し込み、OK されるまで待つ */
+async function talkWithSeed(topic: TopicId = "food") {
+  const partner = (await repo.searchMembers({ prefecture: null, topic, limit: 100 })).rows.find((m) => m.id.startsWith("seed-"))!;
+  const ad = await repo.requestTalk(partner.id, topic);
+  const talkId = await vi.waitFor(async () => {
+    const relation = await repo.getRelation(partner.id);
+    if (relation.state !== "talking") throw new Error("まだ");
+    return relation.talkId;
+  });
+  return { partner, ad, talkId };
 }
 
 describe("架空会員", () => {
@@ -74,7 +87,7 @@ describe("登録と年齢確認", () => {
   it("年齢確認の前は、プロフィール登録も検索もできない", async () => {
     await repo.signUp({ email: "a@example.com", password: DEMO_PASSWORD, nickname: "a" });
     await expect(repo.saveProfile(PROFILE)).rejects.toThrow("年齢確認");
-    await expect(repo.startTalk("movie")).rejects.toThrow("年齢確認");
+    await expect(repo.requestTalk("seed-1", "movie")).rejects.toThrow("年齢確認");
   });
 
   it("画像や連絡先をプロフィールに入れられない", async () => {
@@ -113,36 +126,31 @@ describe("アイコンの写真", () => {
 });
 
 describe("トーク", () => {
-  it("話題を選ぶと、その話題が好きな1人とつながる。同じ人とは二度つながらない", async () => {
+  it("申し込んで相手がOKすると始まり、相手の情報は公開してよいものだけ。同じ人とは二度始められない", async () => {
     await login("demo-a");
-    await repo.startPremium();
-    const met = new Set<string>();
-    for (let i = 0; i < 20; i++) {
-      const { talk } = await repo.startTalk("movie");
-      const detail = (await repo.getTalk(talk.id))!;
-      expect(detail.partner.topics).toContain("movie");
-      expect(Object.keys(detail.partner).sort()).toEqual(["avatar", "bio", "id", "nickname", "photo", "prefecture", "topics"]);
-      expect(detail.messages[0]?.body).toBe(TOPICS.movie.opener);
-      expect(met).not.toContain(detail.partner.id);
-      met.add(detail.partner.id);
-      await repo.endTalk(talk.id);
-    }
-    expect((await repo.listTalks()).map((t) => t.talk.id)).toEqual(["talk-a"]);
+    const { partner, talkId } = await talkWithSeed("movie");
+    const detail = (await repo.getTalk(talkId))!;
+    expect(detail.partner.id).toBe(partner.id);
+    expect(Object.keys(detail.partner).sort()).toEqual(["avatar", "bio", "id", "nickname", "photo", "prefecture", "topics"]);
+    expect(detail.messages[0]?.body).toBe(TOPICS.movie.opener);
+    await repo.endTalk(talkId);
+    expect(await repo.getRelation(partner.id)).toEqual({ state: "closed" });
+    await expect(repo.requestTalk(partner.id, "movie")).rejects.toThrow("申し込めません");
   });
 
-  it("2人で会話でき、話せる人がいなくなったら知らせる", async () => {
-    const { talkId } = await pair();
+  it("2人で会話でき、終えるとどちらからも開けない", async () => {
+    const { hana, ken, talkId } = await pair();
     await repo.sendMessage(talkId, " こんにちは ");
-    await expect(repo.startTalk("travel")).rejects.toThrow("話せる人がいません");
     await login("hana");
     expect((await repo.listTalks())[0]).toMatchObject({ unread: 1, lastMessage: { body: "こんにちは" } });
     await repo.markRead(talkId);
     expect((await repo.listTalks())[0]?.unread).toBe(0);
     await repo.endTalk(talkId);
+    await expect(repo.requestTalk(ken, "travel")).rejects.toThrow("申し込めません");
     await login("ken");
     expect(await repo.getTalk(talkId)).toBeNull();
     await expect(repo.sendMessage(talkId, "a")).rejects.toThrow("利用できません");
-    await expect(repo.startTalk("travel")).rejects.toThrow("話せる人がいません");
+    await expect(repo.requestTalk(hana, "travel")).rejects.toThrow("申し込めません");
   });
 
   it("他人のトークは読むことも送ることも終えることもできない", async () => {
@@ -175,12 +183,93 @@ describe("トーク", () => {
     }
   });
 
-  it("トークを3回始めるごとに、広告が1枚出る", async () => {
+  it("申し込みと返事を3回するごとに、広告が1枚出る", async () => {
     await login("demo-a");
     await repo.startPremium();
     const shown: (string | null)[] = [];
-    for (let i = 0; i < 7; i++) shown.push((await repo.startTalk("food")).ad?.id ?? null);
+    for (let i = 0; i < 5; i++) shown.push((await talkWithSeed()).ad?.id ?? null);
+    const { received } = await repo.listRequests();
+    shown.push((await repo.acceptRequest(received[0]!.id)).ad?.id ?? null, (await talkWithSeed()).ad?.id ?? null);
     expect(shown).toEqual([null, null, "ad-4", null, null, "ad-5", null]);
+  });
+});
+
+describe("トークの申し込み", () => {
+  /** 架空会員がいない状態で、ken が hana に申し込んだところまで進める */
+  async function ask() {
+    repo = create([]);
+    const hana = await register("hana");
+    const ken = await register("ken");
+    await repo.requestTalk(hana, "travel");
+    const sentId = (await repo.listRequests()).sent[0]!.id;
+    return { hana, ken, sentId };
+  }
+
+  it("OKするまでトークは始まらず、OKできるのは申し込まれた人だけ", async () => {
+    const { hana, ken, sentId } = await ask();
+    expect(await repo.listTalks()).toHaveLength(0);
+    expect(await repo.getRelation(hana)).toEqual({ state: "sent" });
+    await expect(repo.requestTalk(hana, "movie")).rejects.toThrow("申し込めません");
+    await expect(repo.acceptRequest(sentId)).rejects.toThrow("もう受けられません");
+    await login("demo-a");
+    await expect(repo.acceptRequest(sentId)).rejects.toThrow("もう受けられません");
+    await expect(repo.cancelRequest(sentId)).rejects.toThrow("もう取り消せません");
+    await login("hana");
+    expect(await repo.getRelation(ken)).toMatchObject({ state: "received", request: { id: sentId, topic: "travel" } });
+    await expect(repo.requestTalk(ken, "movie")).rejects.toThrow("申し込めません");
+    const { talk } = await repo.acceptRequest(sentId);
+    await expect(repo.acceptRequest(sentId)).rejects.toThrow("もう受けられません");
+    expect((await repo.getTalk(talk.id))!.messages).toEqual([]);
+    await login("ken");
+    expect(await repo.getRelation(hana)).toEqual({ state: "talking", talkId: talk.id });
+  });
+
+  it("断られてもブロックされても、申し込んだ人には返事待ちに見える。もう一度は申し込めない", async () => {
+    for (const refuse of [(id: string) => repo.declineRequest(id), (_: string, ken: string) => repo.block(ken)]) {
+      storage = new MemoryStorage();
+      const { hana, ken, sentId } = await ask();
+      const before = await repo.listRequests();
+      await login("hana");
+      await refuse(sentId, ken);
+      expect((await repo.listRequests()).received).toEqual([]);
+      await login("ken");
+      expect(await repo.listRequests()).toEqual(before);
+      expect(await repo.getRelation(hana)).toEqual({ state: "sent" });
+      await repo.cancelRequest(sentId);
+      await expect(repo.requestTalk(hana, "travel")).rejects.toThrow("申し込めません");
+    }
+  });
+
+  it("取り消すか7日たつと、相手からも消える", async () => {
+    const { sentId } = await ask();
+    now = new Date(NOW.getTime() + 7 * 86_400_000);
+    expect((await repo.listRequests()).sent).toEqual([]);
+    await login("hana");
+    await expect(repo.acceptRequest(sentId)).rejects.toThrow("もう受けられません");
+    now = NOW;
+    await login("ken");
+    await repo.cancelRequest(sentId);
+    await login("hana");
+    expect((await repo.listRequests()).received).toEqual([]);
+  });
+
+  it("返事を待てるのは一度に10人まで。断られた分も数え、取り消すと空く", async () => {
+    repo = new LocalRepository({ storage, now: () => now, replyDelayMs: 60_000 });
+    await login("demo-a");
+    for (let i = 20; i < 30; i++) await repo.requestTalk(`seed-${i}`, "chat");
+    await expect(repo.requestTalk("seed-30", "chat")).rejects.toThrow("一度に10人まで");
+    await repo.cancelRequest((await repo.listRequests()).sent[0]!.id);
+    await repo.requestTalk("seed-30", "chat");
+  });
+
+  it("申し込みの機能ができる前の保存データも、そのまま使える", async () => {
+    await login("demo-a");
+    const [key, raw] = [...storage.data.entries()][0]!;
+    const old = JSON.parse(raw) as Record<string, unknown>;
+    delete old.requests;
+    storage.data.set(key, JSON.stringify(old));
+    expect((await repo.listRequests()).received).toHaveLength(1);
+    expect(await repo.listTalks()).toHaveLength(1);
   });
 });
 
@@ -199,16 +288,16 @@ describe("相手をさがす", () => {
     for (const id of ["demo-a", "admin", "seed-12"]) expect(everyone).not.toContain(id);
   });
 
-  it("選んだ人と始められ、同じ人・自分・ブロックした人とは始められず、回数の上限も同じ", async () => {
+  it("自分・ブロックした人・運営・もう申し込んだ人には申し込めず、回数の上限がある", async () => {
     await login("demo-a");
-    const { talk } = await repo.startTalkWith("demo-b", "music");
-    expect((await repo.getTalk(talk.id))!.partner.id).toBe("demo-b");
+    await repo.requestTalk("demo-b", "music");
     await repo.block("seed-1");
-    for (const id of ["demo-b", "demo-a", "seed-1", "admin", "だれでもない"]) await expect(repo.startTalkWith(id, "music"), id).rejects.toThrow("始められません");
-    expect((await repo.searchMembers(ALL)).rows.map((m) => m.id)).not.toContain("seed-1");
-    await repo.startTalkWith("seed-2", "music");
-    await repo.startTalk("food");
-    await expect(repo.startTalkWith("seed-3", "music")).rejects.toThrow("1日3人まで");
+    for (const id of ["demo-b", "demo-a", "seed-1", "admin", "だれでもない"]) await expect(repo.requestTalk(id, "music"), id).rejects.toThrow("申し込めません");
+    const listed = (await repo.searchMembers(ALL)).rows.map((m) => m.id);
+    for (const id of ["seed-1", "demo-b"]) expect(listed).not.toContain(id);
+    await repo.requestTalk("seed-2", "music");
+    await repo.requestTalk("seed-3", "music");
+    await expect(repo.requestTalk("seed-4", "music")).rejects.toThrow("1日3人まで");
   });
 
   it("都道府県は任意で、選んだ人だけが都道府県でさがせる", async () => {
@@ -232,8 +321,8 @@ describe("プラン", () => {
   it("無料は1日にトーク3人・写真3枚まで。消しても戻らず、翌日に戻る", async () => {
     await login("demo-a");
     expect(await repo.getPlan()).toMatchObject({ premium: false, talksLeft: 3, photosLeft: 3 });
-    for (let i = 0; i < 3; i++) await repo.startTalk("food");
-    await expect(repo.startTalk("food")).rejects.toThrow("1日3人まで");
+    for (let i = 0; i < 3; i++) await talkWithSeed();
+    await expect(repo.requestTalk("seed-50", "food")).rejects.toThrow("1日3人まで");
     const id = await repo.createThread({ topic: "food", title: "a", body: "a", photo });
     await repo.deletePost({ threadId: id, postId: null });
     for (let i = 0; i < 2; i++) await repo.addPost("thread-1", "a", photo);
@@ -241,7 +330,7 @@ describe("プラン", () => {
     await repo.addPost("thread-1", "写真なしなら送れる");
     expect(await repo.getPlan()).toMatchObject({ talksLeft: 0, photosLeft: 0 });
     now = new Date("2026-12-21T15:00:00Z"); // 日本時間で日付が変わる
-    await repo.startTalk("food");
+    await talkWithSeed();
     expect(await repo.getPlan()).toMatchObject({ talksLeft: 2, photosLeft: 3 });
   });
 
@@ -249,7 +338,7 @@ describe("プラン", () => {
     await login("demo-a");
     await expect(repo.cancelPremium()).rejects.toThrow("利用していません");
     await repo.startPremium();
-    for (let i = 0; i < 5; i++) await repo.startTalk("food");
+    for (let i = 0; i < 5; i++) await talkWithSeed();
     expect(await repo.getPlan()).toEqual({ premium: true, campaign: false, trial: false, periodEnd: "2027-01-21", cancelled: false, talksLeft: null, photosLeft: null });
     now = new Date("2027-01-21T03:00:00Z");
     expect(await repo.getPlan()).toMatchObject({ premium: true, periodEnd: "2027-02-21" });
@@ -286,7 +375,7 @@ describe("プラン", () => {
   it("登録から1か月は全員無制限で、終わると課金されずに無料へ戻る", async () => {
     await register("hana");
     expect(await repo.getPlan()).toEqual({ premium: true, campaign: false, trial: true, periodEnd: "2027-01-21", cancelled: false, talksLeft: null, photosLeft: null });
-    for (let i = 0; i < 5; i++) await repo.startTalk("movie");
+    for (let i = 0; i < 5; i++) await talkWithSeed("movie");
     await expect(repo.startPremium()).rejects.toThrow("無料期間中");
     await expect(repo.cancelPremium()).rejects.toThrow("利用していません");
     await login("admin");
@@ -334,7 +423,7 @@ describe("公式の投稿", () => {
     await expect(repo.deletePost(ref)).rejects.toThrow("自分の投稿");
     await expect(repo.report("official", "other", "", ref)).rejects.toThrow("見つかりません");
     await expect(repo.block("official")).rejects.toThrow("ブロックできません");
-    await expect(repo.startTalkWith("official", "chat")).rejects.toThrow("始められません");
+    await expect(repo.requestTalk("official", "chat")).rejects.toThrow("申し込めません");
     for (const nickname of ["Koiro運営", "公式", "ＫＯＩＲＯ"]) await expect(repo.saveProfile({ ...PROFILE, nickname }), nickname).rejects.toThrow("運営と間違え");
   });
 
@@ -488,9 +577,9 @@ describe("通報・ブロック・退会", () => {
 
   it("退会すると本人のデータがすべて消え、ログインできなくなる", async () => {
     const id = await register("ken");
-    const { talk } = await repo.startTalk("movie");
-    const target = (await repo.getTalk(talk.id))!.partner.id;
-    await repo.sendMessage(talk.id, "こんにちは");
+    const { partner: { id: target }, talkId } = await talkWithSeed("movie");
+    await repo.requestTalk("demo-b", "movie");
+    await repo.sendMessage(talkId, "こんにちは");
     await repo.createThread({ topic: "chat", title: "消えるはず", body: "a", photo: null });
     await repo.addPost("thread-1", "これも消える");
     await repo.toggleFavorite("thread-1");

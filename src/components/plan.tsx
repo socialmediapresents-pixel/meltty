@@ -10,7 +10,7 @@ export function QuotaNote({ kind }: { kind: "talks" | "photos" }) {
   const { data: plan } = useQuery((repo) => repo.getPlan());
   const left = kind === "talks" ? plan?.talksLeft : plan?.photosLeft;
   if (left === undefined || left === null) return null;
-  return <span data-testid="quota">{kind === "talks" ? `新しいトークは、今日あと${left}人です。` : `写真は、今日あと${left}枚です。`}</span>;
+  return <span data-testid="quota">{kind === "talks" ? `トークの申し込みは、今日あと${left}人です。` : `写真は、今日あと${left}枚です。`}</span>;
 }
 
 /** 上限に達したエラーのときだけ、プランへのリンクを添える */

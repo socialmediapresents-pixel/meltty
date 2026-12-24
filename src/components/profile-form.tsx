@@ -51,7 +51,7 @@ export function ProfileForm({ me, submitLabel, onSaved }: { me: Account; submitL
       </fieldset>
       <Field label="ニックネーム" hint="本名や連絡先は入力しないでください。"><input className="field" value={form.nickname} maxLength={MAX_NICKNAME} required onChange={(e) => set({ nickname: e.target.value })} /></Field>
       <Field label="ひとこと（任意）" hint={`${form.bio.length} / ${MAX_BIO}文字`}><textarea className="field h-auto py-3 leading-relaxed" rows={2} maxLength={MAX_BIO} value={form.bio} placeholder="例：のんびり返します" onChange={(e) => set({ bio: e.target.value })} /></Field>
-      <Field label="都道府県（任意）" hint="選ぶと、ほかの会員に見え、「相手をさがす」でも使われます。"><PrefectureSelect value={form.prefecture} emptyLabel="選ばない" onChange={(prefecture) => set({ prefecture })} /></Field>
+      <Field label="都道府県（任意）" hint="選ぶと、ほかの会員に見え、「さがす」でも使われます。"><PrefectureSelect value={form.prefecture} emptyLabel="選ばない" onChange={(prefecture) => set({ prefecture })} /></Field>
       <fieldset>
         <legend className="mb-2 text-sm font-bold">趣味・好きな話題（{form.topics.length} / {MAX_TOPICS}）</legend>
         <div className="flex flex-wrap gap-2">
