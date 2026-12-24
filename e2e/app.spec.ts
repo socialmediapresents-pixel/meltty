@@ -403,7 +403,7 @@ test("お知らせページは横にはみ出さず、入力欄がなく、規�
     await page.setViewportSize({ width, height: 800 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), String(width)).toBeLessThanOrEqual(0);
   }
-  await page.getByRole("link", { name: "利用規約（下書き）" }).click();
+  await page.getByRole("link", { name: "利用規約" }).click();
   await expect(page).toHaveURL(/legal/);
 });
 

@@ -4,7 +4,7 @@ import { Screen, Wordmark } from "@/components/ui";
 import { IS_DEMO } from "@/lib/constants";
 import { PRIVACY, TERMS, type LegalBlock, type LegalDocument } from "@/lib/legal";
 
-export const metadata: Metadata = { title: "利用規約・プライバシーポリシー（下書き）" };
+export const metadata: Metadata = { title: "利用規約・プライバシーポリシー" };
 
 function Block({ block }: { block: LegalBlock }) {
   if (block.kind === "text") return <p>{block.text}</p>;
@@ -42,8 +42,7 @@ export default function LegalPage() {
     <Screen>
       <main className="flex-1 overflow-y-auto px-6 py-8">
         <Link href="/" aria-label="Koiro トップへ"><Wordmark /></Link>
-        <h1 className="mt-6 text-xl font-bold">利用規約・プライバシーポリシー（下書き）</h1>
-        <p className="mt-2 text-sm leading-relaxed text-ink-soft">弁護士の確認を受ける前の下書きです。【 】は、まだ決まっていないところです。</p>
+        <h1 className="mt-6 text-xl font-bold">利用規約・プライバシーポリシー</h1>
         {IS_DEMO && <p className="mt-2 text-sm leading-relaxed text-ink-soft">試作品では、入力内容をこのブラウザの中だけに保存し、外部に送信しません。</p>}
         <nav aria-label="目次" className="mt-4 flex flex-wrap gap-x-6 text-sm text-violet underline">
           <a href="#terms" className="inline-flex min-h-11 items-center">利用規約</a>

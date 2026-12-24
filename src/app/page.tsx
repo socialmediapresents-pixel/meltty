@@ -19,7 +19,7 @@ export default function Home() {
             <Link href="/signup" className={buttonClass("primary", "w-full")}>無料ではじめる</Link>
             <Link href="/login" className={buttonClass("secondary", "w-full")}>ログイン</Link>
           </div>
-          <p className="mt-3 text-xs leading-relaxed text-ink-soft">18歳以上限定。出会い目的では使えません。<br />{IS_DEMO && <>非公開の試作品で、会員と企業はすべて架空です。<br /></>}写真はAIで作ったイメージです。<br /><Link href="/about" className="inline-block underline">お知らせページ</Link><Link href="/legal" className="ml-4 inline-block underline">規約の下書き</Link></p>
+          <p className="mt-3 text-xs leading-relaxed text-ink-soft">18歳以上限定。出会い目的では使えません。<br />{IS_DEMO && <>非公開の試作品で、会員と企業はすべて架空です。<br /></>}写真はAIで作ったイメージです。<br /><Link href="/about" className="inline-block underline">お知らせページ</Link><Link href="/legal" className="ml-4 inline-block underline">利用規約</Link></p>
         </div>
       </main>
     </Screen>

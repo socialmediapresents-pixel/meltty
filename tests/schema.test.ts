@@ -31,10 +31,13 @@ beforeAll(async () => {
     create role anon; create role authenticated;
     create schema auth; grant usage on schema auth to authenticated;
     create table auth.users (id uuid primary key, raw_user_meta_data jsonb);
+    create table auth.sessions (id int, created_at timestamptz, updated_at timestamptz, refreshed_at timestamp);
+    create table auth.audit_log_entries (created_at timestamptz);
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
   `);
   await db.exec(readFileSync(new URL("../supabase/migrations/0001_init.sql", import.meta.url), "utf8"));
   await db.exec(readFileSync(new URL("../supabase/migrations/0005_contact.sql", import.meta.url), "utf8"));
+  await db.exec(readFileSync(new URL("../supabase/migrations/0006_retention.sql", import.meta.url), "utf8"));
   freeByDefault = (await db.query("select goal, ended_at from campaign")).rows;
   await db.exec("update campaign set goal = 1000"); // 回数の上限も確かめるため、有料プランがある状態で試す
   await expect(db.query("insert into auth.users values ($1)", [TARO])).rejects.toThrow("registration closed"); // はじめは誰も登録できない
@@ -345,5 +348,30 @@ describe("Supabase 用スキーマ", () => {
     for (const sql of ["profiles where id = $1", "talk_requests where $1 in (from_id, to_id)", "talks where $1 in (user_a, user_b)", "messages where sender_id = $1"]) {
       expect((await db.query(`select 1 from ${sql}`, [KEN])).rows).toHaveLength(0);
     }
+  });
+
+  it("期間を過ぎた記録だけが消え、会員は自分では動かせない", async () => {
+    const [young, waiting, adult] = [id(900011), id(900012), id(900013)];
+    await db.exec(`
+      insert into auth.users values ('${young}'), ('${waiting}'), ('${adult}');
+      update accounts set birthdate = current_date - interval '16 years', created_at = now() - interval '29 days' where id = '${young}';
+      update accounts set birthdate = current_date - interval '16 years' where id = '${waiting}';
+      update accounts set created_at = now() - interval '1 year' where id = '${adult}';
+      delete from reports;
+      insert into reports (reporter_id, target_id, reason, detail) select '${waiting}', '${adult}', 'other', d from unnest(array['open', 'new', 'old']) d;
+      update reports set status = 'dismissed' where detail <> 'open';
+      alter table reports disable trigger reports_stamp;
+      update reports set closed_at = now() - interval '366 days' where detail = 'old';
+      update reports set created_at = now() - interval '3 years' where detail = 'open';
+      alter table reports enable trigger reports_stamp;
+      insert into auth.sessions values (1, now() - interval '1 year', now() - interval '1 year', now()), (2, now() - interval '1 year', now() - interval '91 days', null), (3, now(), now(), null);
+    `);
+    for (const user of [TARO, ADMIN]) await expect(as(user, "select purge_expired()")).rejects.toThrow("permission denied");
+    const before = (await db.query<{ n: number }>("select count(*)::int n from accounts")).rows[0]!.n;
+    await db.exec("select purge_expired()");
+    expect((await db.query("select detail from reports order by 1")).rows).toEqual([{ detail: "new" }, { detail: "open" }]);
+    expect((await db.query("select id from auth.sessions order by 1")).rows).toEqual([{ id: 1 }, { id: 3 }]);
+    expect((await db.query<{ n: number }>("select count(*)::int n from accounts")).rows[0]!.n).toBe(before - 2); // 3か月前に登録した17歳の MINOR も消える
+    expect((await db.query("select 1 from accounts where id = any($1)", [[young, MINOR]])).rows).toHaveLength(0);
   });
 });

@@ -36,7 +36,7 @@ test("すべての画面を開ける", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");
-  for (const [name, path] of [["規約の下書き", "/legal"], ["お知らせページ", "/about"]] as const) {
+  for (const [name, path] of [["利用規約", "/legal"], ["お知らせページ", "/about"]] as const) {
     await page.getByRole("link", { name }).click();
     await expect(page).toHaveURL(new RegExp(`${path}$`));
     await page.goBack();

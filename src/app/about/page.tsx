@@ -77,7 +77,7 @@ export default function AboutPage() {
 
       <footer className="border-t border-line px-6 py-8 text-center text-xs leading-relaxed text-ink-soft">
         <p>18歳以上の方だけが利用できます。出会い目的では使えません。<br />写真はAIで作ったイメージです。</p>
-        <p className="mt-2"><Link href="/legal" className="inline-flex min-h-11 items-center underline">利用規約（下書き）</Link></p>
+        <p className="mt-2"><Link href="/legal" className="inline-flex min-h-11 items-center underline">利用規約</Link></p>
       </footer>
     </main>
   );
