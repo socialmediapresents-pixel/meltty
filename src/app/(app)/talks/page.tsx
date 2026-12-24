@@ -1,5 +1,6 @@
 "use client";
 
+import { Bell } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { SponsorAd } from "@/components/ads";
@@ -32,6 +33,12 @@ export default function TalksPage() {
       <PageHeader title="トーク" />
       <div className="flex-1 space-y-6 overflow-y-auto px-4 pt-1 pb-6">
         <ErrorText>{error || cancelError}</ErrorText>
+        {canNotify && (
+          <section aria-label="お知らせ通知" className="rounded-2xl bg-mist p-4">
+            <p className="flex items-start gap-3 text-sm leading-relaxed"><Bell aria-hidden className="mt-0.5 size-5 shrink-0 text-violet" />この端末は、まだ通知を受け取れません。オンにすると、トークが届いたときに分かります。</p>
+            <Link href="/me/notifications" className={buttonClass("secondary", "mt-3 w-full")}>通知をオンにする</Link>
+          </section>
+        )}
         {received.length > 0 && (
           <section aria-label="届いた申し込み">
             <h2 className="mb-2 font-bold">届いた申し込み</h2>
@@ -56,7 +63,6 @@ export default function TalksPage() {
         {sent.length > 0 && (
           <section aria-label="返事を待っています">
             <h2 className="font-bold">返事を待っています</h2>
-            {canNotify && <Link href="/me/notifications" className="inline-flex min-h-11 items-center text-sm text-violet underline">返事が来たら通知で受け取る</Link>}
             <ul className="divide-y divide-line">
               {sent.map((r) => (
                 <li key={r.id} data-testid="sent" className="flex items-center gap-2 py-3">

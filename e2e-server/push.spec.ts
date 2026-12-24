@@ -28,11 +28,15 @@ test("通知をオンにでき、受け取ると表示され、ログアウト�
   await page.getByLabel("パスワード", { exact: true }).fill("koiro-test-password");
   await page.getByRole("button", { name: "ログイン" }).click();
   await expect(page).toHaveURL(/\/board/);
-  await page.goto("/me");
-  await page.getByRole("link", { name: "お知らせ通知" }).click();
+  await page.getByRole("link", { name: "トーク", exact: true }).click();
+  await page.getByRole("link", { name: "通知をオンにする" }).click();
   await page.getByRole("button", { name: "通知をオンにする" }).click();
   await expect(page.getByRole("button", { name: "通知をオフにする" })).toBeVisible();
   expect(await devices()).toBe(1);
+  await page.goto("/talks");
+  await expect(page.getByText("いま続いているトークはありません。")).toBeVisible();
+  await expect(page.getByRole("link", { name: "通知をオンにする" })).toHaveCount(0);
+  await page.goto("/me/notifications");
 
   // 端末に通知が届いたのと同じことを起こす
   const cdp = await context.newCDPSession(page);
