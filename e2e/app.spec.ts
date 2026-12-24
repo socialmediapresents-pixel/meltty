@@ -316,7 +316,8 @@ test("有料プランを始めるまでは、料金の案内がなく、4人目�
   for (const path of ["/", "/about", "/signup", "/me", "/legal"]) {
     await page.goto(path);
     await expect(page.getByText("Koiro").or(page.getByRole("heading")).first()).toBeVisible();
-    await expect(page.getByText(/プレミアム|980|返金/), path).toHaveCount(0);
+    // 規約には、有料の機能を始めた後の返金の決まりだけ先に書いてある
+    await expect(page.getByText(path === "/legal" ? /プレミアム|980/ : /プレミアム|980|返金/), path).toHaveCount(0);
   }
   await page.goto("/premium");
   await expect(page.getByRole("heading", { name: "404" })).toBeVisible();

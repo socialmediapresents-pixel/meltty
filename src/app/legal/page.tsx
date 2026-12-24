@@ -1,36 +1,41 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Screen, Wordmark } from "@/components/ui";
-import { IS_DEMO, PREMIUM_ENABLED } from "@/lib/constants";
+import { IS_DEMO } from "@/lib/constants";
+import { PRIVACY, TERMS, type LegalBlock, type LegalDocument } from "@/lib/legal";
 
-export const metadata: Metadata = { title: "規約の下書き" };
+export const metadata: Metadata = { title: "利用規約・プライバシーポリシー（下書き）" };
 
-/** 有料プランを始めたときだけ載せる */
-const PAID_SECTIONS = [
-  ["料金", "基本の機能は無料です。無料では、新しいトークは1日3人まで、掲示板の写真は1日3枚までです。月額980円（税込）のプレミアムプランでは、どちらも無制限になります。"],
-  ["プレミアムプラン", "会員が1,000人になるまでは、全員が無料で使えます。1,000人になった後も、登録した日から1か月は無料です。無料の期間が終わると自動で無料プランに戻り、申し込まないかぎり料金はかかりません。申し込んだ後は、1か月ごとに自動で更新されます。アプリの中からいつでも解約でき、更新日の前日まで使えます。日割りの返金はありません。試作品では料金はかかりません。"],
-  ["特定商取引法に基づく表記", "本番で料金を受け取る前に、運営者の名前・住所・電話番号、支払い方法、返金の決まりなどをここに記載します。"],
-];
+function Block({ block }: { block: LegalBlock }) {
+  if (block.kind === "text") return <p>{block.text}</p>;
+  if (block.kind === "bullets") return <ul className="list-disc space-y-1 pl-5">{block.items.map((item) => <li key={item}>{item}</li>)}</ul>;
+  if (block.kind === "steps") return (
+    <ol className="list-decimal space-y-2 pl-5">
+      {block.items.map((item) => <li key={item.text}>{item.text}{item.sub && <ul className="mt-1 list-disc space-y-1 pl-5">{item.sub.map((s) => <li key={s}>{s}</li>)}</ul>}</li>)}
+    </ol>
+  );
+  // スマホでは横に長い表が読みにくいので、1行を1つのまとまりにする
+  return (
+    <ul className="divide-y divide-line border-y border-line">
+      {block.rows.map((row) => (
+        <li key={row[0]} className="py-3">
+          <p className="font-bold">{row[0]}</p>
+          <dl className="mt-1 space-y-0.5">{row.slice(1).map((cell, i) => <div key={block.head[i + 1]} className="flex gap-3"><dt className="w-24 shrink-0 text-ink-soft">{block.head[i + 1]}</dt><dd>{cell}</dd></div>)}</dl>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
-const SECTIONS = [
-  ["利用できる方", "18歳以上の方に限ります。登録時に、全員に生年月日を申告していただきます。うその申告が分かった場合は、アカウントを永久に凍結します。性別は聞きません。"],
-  ...(PREMIUM_ENABLED ? PAID_SECTIONS : [["料金", "すべての機能を無料で使えます。運営の費用は、アプリの中に表示する広告でまかないます。今後、有料の機能を始める場合は、始める前にアプリの中でお知らせします。申し込まないかぎり、料金がかかることはありません。"]]),
-  ["出会い目的の禁止", "Koiroは、選んだ話題について文字で話すためのアプリです。出会いを目的とした利用を禁止します。恋人、結婚相手、体の関係の相手をさがすこと、会う約束をすること、これらに誘うことが対象です。"],
-  ["ビジネスなどの勧誘の禁止", "ビジネス、副業、投資、暗号資産、ネットワークビジネス（マルチ商法）、情報商材、宗教、政治活動、ほかのサービスやお店への勧誘と、商品の販売や宣伝を禁止します。トーク、掲示板、プロフィール、写真のすべてが対象です。運営が「広告」または「PR」と表示して出すものは除きます。"],
-  ["アカウントの永久凍結", "出会い目的の利用、ビジネスなどの勧誘、連絡先の交換、そのほかこの規約で禁止する行為を運営が確認した場合、予告なくアカウントを永久に凍結します。凍結されたアカウントではログインできず、プロフィールと投稿はほかの会員に表示されなくなります。新しいアカウントを作り直して利用することもできません。運営の誤りだったと確認できた場合を除き、凍結は解除しません。"],
-  ...(PREMIUM_ENABLED ? [["凍結された場合の返金", "規約違反でアカウントを凍結した場合、支払い済みの月額料金は、残りの期間があっても返金できません。次の更新からは請求しません。運営の誤りで凍結した場合は、この限りではありません。"]] : []),
-  ["相手をさがす", "都道府県と趣味で、会員をさがせます。性別や年齢ではさがせません。都道府県の登録は任意で、登録するとほかの会員に表示されます。近くに住む人と会うために使うことを禁止します。"],
-  ["トークの申し込み", "1対1のトークは、掲示板か「さがす」で相手を選んで申し込み、相手がOKしたときだけ始まります。知らない人に自動でつなぐことはありません。同じ人に申し込めるのは一度だけです。返事を待てるのは一度に10人までで、7日で消えます。断ったことは、相手に知らせません。"],
-  ["アプリ内だけの交流", "Koiroでの交流は、アプリの中だけに限ります。LINEなどの連絡先の交換や、アプリの外での直接のやり取りをした場合、または誘った場合は、原則としてアカウントを凍結します。"],
-  ["連絡先の交換の禁止", "異性との連絡先の交換を禁止します。同性でも同じです。LINEなどのSNSのID、電話番号、メールアドレス、URLを、送ること、聞き出すこと、別の言葉に言いかえて伝えることが対象です。"],
-  ["禁止用語", "「LINE」「ライン」「インスタ」「連絡先」「電話番号」「メアド」など、連絡先の交換につながる言葉は、メッセージにもプロフィールにも使えません。入っている場合は自動で送信を止めます。言いかえるなどして伝えようとした場合は、原則としてアカウントを凍結します。"],
-  ["掲示板", "会員全員が読めます。「公式」の印が付いた投稿は、運営が書いたものです。会員が運営を名乗ることは禁止します。恋人や会う相手の募集、18歳未満と分かる内容、個人が分かることは書けません。通報を受けた投稿は、運営が確認して消すことがあります。"],
-  ["写真", "アイコンと掲示板に写真を使えます。QRコードや連絡先が写ったもの、許可なくほかの人を写したもの、性的・暴力的なものは使えません。運営が確認し、許可した写真だけをほかの会員に表示します。掲示板では、人の顔や体が写った写真も使えません。"],
-  ["そのほかの禁止事項", "金銭の要求、なりすまし、性的・暴力的な内容、18歳未満の方の利用、ほかの会員への嫌がらせを禁止します。違反した場合は、アカウントを永久に凍結します。"],
-  ["扱う情報", !IS_DEMO ? "メールアドレス、生年月日、プロフィール、写真、トークと掲示板の内容、通報の内容を、サービスの提供と、年齢の確認、違反への対応のために、運営が契約するサーバーに保存します。生年月日とメールアドレスは、ほかの会員には見せません。お知らせ通知をオンにした方は、端末の通知の宛先も保存し、AppleやGoogleなどの通知サービスを通して送ります。通知の中身は暗号化し、メッセージの本文は入れません。" : "試作品では、入力内容をこのブラウザの中だけに保存し、外部に送信しません。本番で扱う情報の種類・目的・保存期間は、公開前に確定して記載します。"],
-  ["広告", "広告には「広告」または「PR」と表示します。広告主に会員個人の情報は渡しません。"],
-  ["退会", "マイページからいつでも退会できます。プロフィール、トーク、掲示板の投稿は削除されます。"],
-];
+function Document({ id, title, doc }: { id: string; title: string; doc: LegalDocument }) {
+  return (
+    <article id={id} className="mt-10 scroll-mt-4 text-sm leading-relaxed">
+      <h2 className="text-lg font-bold">{title}</h2>
+      <p className="mt-2">{doc.lead}</p>
+      {doc.sections.map((section) => <section key={section.title} className="mt-6"><h3 className="text-base font-bold">{section.title}</h3><div className="mt-2 space-y-3">{section.blocks.map((block, i) => <Block key={i} block={block} />)}</div></section>)}
+    </article>
+  );
+}
 
 export default function LegalPage() {
   return (
@@ -38,8 +43,14 @@ export default function LegalPage() {
       <main className="flex-1 overflow-y-auto px-6 py-8">
         <Link href="/" aria-label="Koiro トップへ"><Wordmark /></Link>
         <h1 className="mt-6 text-xl font-bold">利用規約・プライバシーポリシー（下書き）</h1>
-        <p className="mt-2 text-sm leading-relaxed text-ink-soft">画面の動きを確かめるための仮の文章です。公開前に、弁護士など専門家の確認を受けて差し替えてください。</p>
-        {SECTIONS.map(([title, body]) => <section key={title} className="mt-6"><h2 className="font-bold">{title}</h2><p className="mt-1.5 text-sm leading-relaxed">{body}</p></section>)}
+        <p className="mt-2 text-sm leading-relaxed text-ink-soft">弁護士の確認を受ける前の下書きです。【 】は、まだ決まっていないところです。</p>
+        {IS_DEMO && <p className="mt-2 text-sm leading-relaxed text-ink-soft">試作品では、入力内容をこのブラウザの中だけに保存し、外部に送信しません。</p>}
+        <nav aria-label="目次" className="mt-4 flex flex-wrap gap-x-6 text-sm text-violet underline">
+          <a href="#terms" className="inline-flex min-h-11 items-center">利用規約</a>
+          <a href="#privacy" className="inline-flex min-h-11 items-center">プライバシーポリシー</a>
+        </nav>
+        <Document id="terms" title="利用規約" doc={TERMS} />
+        <Document id="privacy" title="プライバシーポリシー" doc={PRIVACY} />
       </main>
     </Screen>
   );
