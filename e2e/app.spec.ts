@@ -14,6 +14,9 @@ async function startTalk(page: Page, topic: string) {
 
 test("会員登録から年齢確認、プロフィール登録を経て、話題の画面に着く", async ({ page }) => {
   await page.goto("/");
+  await expect(page.getByText("写真はAIで作ったイメージです。")).toBeVisible();
+  await expect.poll(() => page.locator("main img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  await expect(page.getByRole("link", { name: "ログイン" })).toBeInViewport({ ratio: 1 });
   await page.getByRole("link", { name: "無料ではじめる" }).click();
   await expect(page.getByText("性別")).toHaveCount(0);
   await page.getByLabel("ニックネーム").fill("てすと");
