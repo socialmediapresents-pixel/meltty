@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { NextRequest } from "next/server";
+import { describe, expect, it, vi } from "vitest";
 import { revenueReport, sponsorFeeOn } from "@/lib/ads";
 import { checkPreviewAccess } from "@/lib/preview-access";
+import { proxy } from "@/proxy";
 import { createSeedAds, createSeedStats } from "@/lib/seed/ads";
 import type { Ad } from "@/lib/types";
 
@@ -39,6 +41,17 @@ describe("広告収益", () => {
 });
 
 describe("公開防止", () => {
+  it("本番のサイトだけを開き、試し用の版は閉じたままにする", () => {
+    vi.stubEnv("VERCEL", "1");
+    vi.stubEnv("PREVIEW_USER", "me");
+    vi.stubEnv("PREVIEW_PASSWORD", "pass");
+    const status = (environment: string | undefined) => {
+      vi.stubEnv("VERCEL_ENV", environment);
+      return proxy(new NextRequest("https://example.com/board")).status;
+    };
+    expect(["production", "preview", "development", undefined].map(status)).toEqual([200, 401, 401, 401]);
+    vi.unstubAllEnvs();
+  });
   const auth = `Basic ${btoa("me:pass")}`;
   it("外部サーバーでは、認証情報がなければ閉じる", () => {
     expect(checkPreviewAccess(null, { user: undefined, password: undefined, hosted: true })).toBe("locked");

@@ -1,8 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { checkPreviewAccess, isLogo } from "./lib/preview-access";
 
-/** 誤って一般公開しないための入口。ローカルではそのまま通す。 */
+/** 本番のサイトは開き、Vercel の試し用の版だけを閉じる。ローカルではそのまま通す。登録できる人は、サーバー側の招待コードで絞る */
 export function proxy(request: NextRequest) {
+  if (process.env.VERCEL_ENV === "production") return NextResponse.next();
   const access = checkPreviewAccess(request.headers.get("authorization"), {
     user: process.env.PREVIEW_USER,
     password: process.env.PREVIEW_PASSWORD,
