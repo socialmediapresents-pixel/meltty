@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { checkPreviewAccess } from "./lib/preview-access";
+import { checkPreviewAccess, isLogo } from "./lib/preview-access";
 
 /** 誤って一般公開しないための入口。ローカルではそのまま通す。 */
 export function proxy(request: NextRequest) {
@@ -9,6 +9,7 @@ export function proxy(request: NextRequest) {
     hosted: Boolean(process.env.VERCEL),
   });
   if (access === "allow") return NextResponse.next();
+  if (access === "denied" && isLogo(request.nextUrl.pathname)) return NextResponse.next();
   if (access === "locked") return new NextResponse("Koiro preview is locked: PREVIEW_USER and PREVIEW_PASSWORD are not set.", { status: 503 });
   return new NextResponse("Authentication required", {
     status: 401,

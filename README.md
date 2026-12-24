@@ -126,7 +126,7 @@ npx supabase stop
 ## 一般公開を防ぐしくみ
 
 - `npm run dev` と `npm start` は、そのパソコンからしか開けません。
-- Vercel に置いた場合、環境変数 `PREVIEW_USER` と `PREVIEW_PASSWORD` を両方設定するまで誰にも表示されません。設定後も ID とパスワードが必要です。
+- Vercel に置いた場合、環境変数 `PREVIEW_USER` と `PREVIEW_PASSWORD` を両方設定するまで誰にも表示されません。設定後も ID とパスワードが必要です。例外はロゴ画像4つだけです（ホーム画面のアイコンに使うため）。
 - 検索エンジンには登録されない設定です。
 
 ## 本番化で必要なこと

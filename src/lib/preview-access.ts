@@ -5,6 +5,10 @@ export interface PreviewConfig {
   hosted: boolean;
 }
 
+/** パスワードなしで見せるのは、このロゴ画像だけ。iPhone がホーム画面のアイコンを読むときは、パスワードを送らないため */
+const LOGOS = ["/apple-icon.png", "/icon-192.png", "/icon-512.png", "/icon.svg"];
+export const isLogo = (path: string) => LOGOS.includes(path);
+
 /** 認証情報が片方でも欠けた状態で外部に置かれたら、公開せずに閉じる */
 export function checkPreviewAccess(authorization: string | null, config: PreviewConfig): "allow" | "locked" | "denied" {
   const { user, password, hosted } = config;
