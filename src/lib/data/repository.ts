@@ -14,6 +14,8 @@ export interface SignUpInput {
   email: string;
   password: string;
   nickname: string;
+  /** 招待された人だけが登録できる間に使う。試作品では使わない */
+  inviteCode?: string;
 }
 
 export interface StartedTalk {
@@ -52,16 +54,20 @@ export interface AdminOverview {
 
 /**
  * 画面とデータ保存先の境界。画面はこのインターフェースだけを使う。
- * 試作品は LocalRepository（ブラウザ内保存）。将来は同じ形の Supabase 版に差し替える。
+ * 試作品は LocalRepository（ブラウザ内保存）、本物のサーバーは SupabaseRepository。
  */
 export interface KoiroRepository {
   /** データが変わったら呼ばれる。戻り値で購読を解除する */
   subscribe(listener: () => void): () => void;
 
   getMe(): Promise<Account | null>;
-  signUp(input: SignUpInput): Promise<void>;
+  /** confirm は、届いたメールのリンクを開くまで登録が終わらないとき */
+  signUp(input: SignUpInput): Promise<"done" | "confirm">;
   signIn(email: string, password: string): Promise<void>;
   signOut(): Promise<void>;
+  /** パスワードを決め直すためのメールを送る */
+  requestPasswordReset(email: string): Promise<void>;
+  setPassword(password: string): Promise<void>;
   verifyAge(birthdate: string): Promise<void>;
   saveProfile(input: ProfileInput): Promise<void>;
   withdraw(): Promise<void>;
@@ -71,8 +77,9 @@ export interface KoiroRepository {
   startPremium(): Promise<void>;
   cancelPremium(): Promise<void>;
 
-  /** 都道府県と趣味でさがす。性別や年齢ではさがせない。前に話した人と、もう申し込んだ人は出ない */
-  searchMembers(query: MemberSearch): Promise<{ rows: PublicProfile[]; total: number }>;
+  /** total は、more が true なら「これ以上いる」という意味の数。
+   * 都道府県と趣味でさがす。性別や年齢ではさがせない。前に話した人と、もう申し込んだ人は出ない */
+  searchMembers(query: MemberSearch): Promise<{ rows: PublicProfile[]; total: number; more: boolean }>;
   getRelation(memberId: string): Promise<Relation>;
   /** トークを申し込む。相手が OK するまで始まらない。広告を出さない回は null を返す */
   requestTalk(memberId: string, topic: TopicId): Promise<Ad | null>;
@@ -88,7 +95,6 @@ export interface KoiroRepository {
   sendMessage(talkId: string, body: string): Promise<void>;
   markRead(talkId: string): Promise<void>;
 
-  /** 掲示板。会員全員が読み書きする。投稿者にはトークを申し込める */
   /** 運営が毎日1つ出すお題。一覧とは別に、先頭に出す */
   getDailyThread(): Promise<ThreadSummary | null>;
   listThreads(sort: ThreadSort, text: string): Promise<ThreadSummary[]>;

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { dailyThread } from "@/lib/daily";
 import { BOARD_OK, CONTACTS, HARMLESS, SOLICITATIONS } from "./contact-samples";
 
 /** 将来の Supabase 用 SQL を、組み込みの PostgreSQL で実際に動かして確かめる */
@@ -29,15 +30,20 @@ beforeAll(async () => {
   await db.exec(`
     create role anon; create role authenticated;
     create schema auth; grant usage on schema auth to authenticated;
-    create table auth.users (id uuid primary key);
+    create table auth.users (id uuid primary key, raw_user_meta_data jsonb);
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
   `);
   await db.exec(readFileSync(new URL("../supabase/migrations/0001_init.sql", import.meta.url), "utf8"));
   freeByDefault = (await db.query("select goal, ended_at from campaign")).rows;
   await db.exec("update campaign set goal = 1000"); // 回数の上限も確かめるため、有料プランがある状態で試す
+  await expect(db.query("insert into auth.users values ($1)", [TARO])).rejects.toThrow("registration closed"); // はじめは誰も登録できない
+  await db.exec("update registration set invite_code = 'koiro-test'");
+  await expect(db.query("insert into auth.users values ($1, '{\"invite_code\": \"wrong\"}')", [TARO])).rejects.toThrow("registration closed");
+  await db.query("insert into auth.users values ($1, '{\"invite_code\": \"koiro-test\"}')", [TARO]);
   await db.exec(`
+    update registration set is_open = true;
     insert into auth.users select ('00000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid from generate_series(1, 50000) n;
-    insert into auth.users values ('${HANA}'), ('${KEN}'), ('${TARO}'), ('${MINOR}'), ('${ADMIN}');
+    insert into auth.users values ('${HANA}'), ('${KEN}'), ('${MINOR}'), ('${ADMIN}');
     update accounts set birthdate = date '1975-01-01' + (right(id::text, 5)::int % 10000), age_verified_at = now(), created_at = now() - interval '3 months';
     update accounts set birthdate = '1995-01-01' where id in ('${HANA}', '${KEN}', '${TARO}');
     update accounts set birthdate = current_date - interval '17 years', age_verified_at = null where id = '${MINOR}';
@@ -53,7 +59,7 @@ describe("Supabase 用スキーマ", () => {
   it("申し込んで相手がOKした2人だけが会話できる", async () => {
     await talk(TARO, id(10));
     const [partner] = await as(TARO, "select * from talk_partners()");
-    expect(Object.keys(partner!).sort()).toEqual(["avatar", "bio", "id", "nickname", "photo_path", "prefecture", "talk_id", "topic", "topics"]);
+    expect(Object.keys(partner!).sort()).toEqual(["avatar", "bio", "id", "last_at", "last_body", "last_id", "last_sender", "nickname", "photo_path", "prefecture", "started_at", "talk_id", "topic", "topics", "unread"]);
     const talkId = await talk(HANA, KEN, "movie");
     const send = (from: string, sender = from, body = "こんにちは") => as(from, "insert into messages (talk_id, sender_id, body) values ($1, $2, $3)", [talkId, sender, body]);
     await send(KEN);
@@ -67,15 +73,15 @@ describe("Supabase 用スキーマ", () => {
 
     // 写真は、運営が許可するまで相手に返らない。差し替えると確認待ちに戻る
     const seen = async () => (await as<{ photo_path: string | null }>(HANA, "select * from talk_partners()"))[0]!.photo_path;
-    await as(KEN, "update profiles set photo_path = 'a.jpg' where id = $1", [KEN]);
+    await as(KEN, `update profiles set photo_path = '${KEN}/a.jpg' where id = $1`, [KEN]);
     expect(await seen()).toBeNull();
     await expect(as(KEN, "update profiles set photo_approved = true where id = $1", [KEN])).rejects.toThrow();
-    await expect(as(KEN, "select review_photo($1, 'a.jpg', true)", [KEN])).rejects.toThrow();
+    await expect(as(KEN, `select review_photo($1, '${KEN}/a.jpg', true)`, [KEN])).rejects.toThrow();
     await as(ADMIN, "select review_photo($1, 'old.jpg', true)", [KEN]);
     expect(await seen()).toBeNull();
-    await as(ADMIN, "select review_photo($1, 'a.jpg', true)", [KEN]);
-    expect(await seen()).toBe("a.jpg");
-    await as(KEN, "update profiles set photo_path = 'b.jpg' where id = $1", [KEN]);
+    await as(ADMIN, `select review_photo($1, '${KEN}/a.jpg', true)`, [KEN]);
+    expect(await seen()).toBe(`${KEN}/a.jpg`);
+    await as(KEN, `update profiles set photo_path = '${KEN}/b.jpg' where id = $1`, [KEN]);
     expect(await seen()).toBeNull();
 
     await as(HANA, "insert into blocks (from_id, to_id) values ($1, $2)", [HANA, KEN]);
@@ -151,27 +157,27 @@ describe("Supabase 用スキーマ", () => {
     expect(await as(MINOR, "select * from list_threads('newest')")).toHaveLength(0);
 
     const seen = async (who: string) => (await as<{ p: string | null }>(who, "select thread_photo($1) p", [photoId]))[0]!.p;
-    const [{ id: photoId }] = await as<{ id: string }>(KEN, "insert into threads (topic, title, body, author_id, photo_path) values ('pet', '写真つき', 'どうぞ', $1, 'c.jpg') returning id", [KEN]) as [{ id: string }];
-    expect([await seen(KEN), await seen(TARO), await seen(ADMIN)]).toEqual(["c.jpg", null, "c.jpg"]);
+    const [{ id: photoId }] = await as<{ id: string }>(KEN, `insert into threads (topic, title, body, author_id, photo_path) values ('pet', '写真つき', 'どうぞ', $1, '${KEN}/c.jpg') returning id`, [KEN]) as [{ id: string }];
+    expect([await seen(KEN), await seen(TARO), await seen(ADMIN)]).toEqual([`${KEN}/c.jpg`, null, `${KEN}/c.jpg`]);
     await expect(as(TARO, "select photo_path from threads")).rejects.toThrow("permission denied");
-    await expect(as(TARO, "select review_thread_photo($1, 'c.jpg', true)", [photoId])).rejects.toThrow("not allowed");
+    await expect(as(TARO, `select review_thread_photo($1, '${KEN}/c.jpg', true)`, [photoId])).rejects.toThrow("not allowed");
     expect(await as(TARO, "select * from pending_photos()")).toHaveLength(0);
     expect(await as(ADMIN, "select * from pending_photos() where kind = 'thread'")).toMatchObject([{ id: photoId, title: "写真つき" }]);
-    await as(ADMIN, "select review_thread_photo($1, 'c.jpg', true)", [photoId]);
-    expect(await seen(TARO)).toBe("c.jpg");
-    expect((await as(TARO, "select * from list_threads('newest', '写真つき')"))[0]).toMatchObject({ photo_path: "c.jpg" });
+    await as(ADMIN, `select review_thread_photo($1, '${KEN}/c.jpg', true)`, [photoId]);
+    expect(await seen(TARO)).toBe(`${KEN}/c.jpg`);
+    expect((await as(TARO, "select * from list_threads('newest', '写真つき')"))[0]).toMatchObject({ photo_path: `${KEN}/c.jpg` });
 
-    const [{ id: postId }] = await as<{ id: string }>(TARO, "insert into posts (thread_id, author_id, body, photo_path) values ($1, $2, '返信の写真', 'd.jpg') returning id", [photoId, TARO]) as [{ id: string }];
+    const [{ id: postId }] = await as<{ id: string }>(TARO, `insert into posts (thread_id, author_id, body, photo_path) values ($1, $2, '返信の写真', '${TARO}/d.jpg') returning id`, [photoId, TARO]) as [{ id: string }];
     const replies = async (who: string) => (await as(who, "select * from post_photos($1)", [photoId])).length;
     expect([await replies(TARO), await replies(KEN), await replies(ADMIN)]).toEqual([1, 0, 1]);
     await expect(as(KEN, "select photo_path from posts")).rejects.toThrow("permission denied");
-    await expect(as(TARO, "select review_post_photo($1, 'd.jpg', true)", [postId])).rejects.toThrow("not allowed");
+    await expect(as(TARO, `select review_post_photo($1, '${TARO}/d.jpg', true)`, [postId])).rejects.toThrow("not allowed");
     expect(await as(ADMIN, "select * from pending_photos() where kind = 'post'")).toMatchObject([{ id: String(postId), title: "返信の写真" }]);
-    await as(ADMIN, "select review_post_photo($1, 'd.jpg', true)", [postId]);
+    await as(ADMIN, `select review_post_photo($1, '${TARO}/d.jpg', true)`, [postId]);
     expect(await replies(KEN)).toBe(1);
 
     await as(TARO, "delete from threads where id = $1", [photoId]);
-    expect(await seen(KEN)).toBe("c.jpg");
+    expect(await seen(KEN)).toBe(`${KEN}/c.jpg`);
     await as(KEN, "delete from threads");
     await as(KEN, "delete from posts");
     expect((await as(TARO, "select * from list_threads('popular')"))[0]).toMatchObject({ reply_count: 1 });
@@ -187,7 +193,7 @@ describe("Supabase 用スキーマ", () => {
     let next = 1000;
     const talk = () => as(ME, "select request_talk($1, 'music')", [id(next++)]);
     const photo = async () => {
-      const [t] = await as<{ id: string }>(ME, "insert into threads (topic, title, body, author_id, photo_path) values ('chat', 'a', 'a', $1, 'x.jpg') returning id", [ME]);
+      const [t] = await as<{ id: string }>(ME, "insert into threads (topic, title, body, author_id, photo_path) values ('chat', 'a', 'a', $1, $2) returning id", [ME, `${ME}/x.jpg`]);
       await as(ME, "delete from threads where id = $1", [t!.id]);
     };
     for (let i = 0; i < 3; i++) { await talk(); await photo(); }
@@ -257,6 +263,20 @@ describe("Supabase 用スキーマ", () => {
     await db.query("delete from threads where id = $1", [daily!.id]);
   });
 
+  it("お題は、どちらの保存先でも同じ日に同じものが出る", async () => {
+    const [today] = (await db.query<{ d: string }>("select ((now() at time zone 'Asia/Tokyo')::date)::text d")).rows;
+    const [made] = await as<{ id: string }>(TARO, "select daily_thread() id");
+    expect(await as(TARO, "select daily_thread() id")).toEqual([made]);
+    expect(await as(MINOR, "select daily_thread() id")).toEqual([{ id: null }]);
+    const { topic, title, body } = dailyThread(today!.d);
+    expect(await as(TARO, "select topic, title, body from list_threads('newest', '', '{}', $1)", [made!.id])).toEqual([{ topic, title, body }]);
+    const prompts = (await db.query("select topic, title from daily_prompts order by position")).rows;
+    // 1970-01-01 から数えた日数で決まるので、28日分を比べれば全部になる
+    expect(prompts).toEqual(prompts.map((_, i) => { const t = dailyThread(new Date(i * 86_400_000).toISOString().slice(0, 10)); return { topic: t.topic, title: t.title }; }));
+    expect(prompts).toHaveLength(28);
+    await db.query("delete from threads where id = $1", [made!.id]);
+  });
+
   it("会員が目標の人数になると全員無料が終わり、終わるまでは上限がない", async () => {
     const ME = id(400);
     expect(freeByDefault).toEqual([{ goal: null, ended_at: null }]); // 何も設定しなければ、ずっと全員無料
@@ -294,7 +314,7 @@ describe("Supabase 用スキーマ", () => {
   });
 
   it("管理者は通報を確認し、会員を停止できる", async () => {
-    await as(TARO, "insert into reports (reporter_id, target_id, reason) values ($1, $2, 'dating')", [TARO, HANA]);
+    await as(TARO, "select send_report($1, 'dating')", [HANA]);
     expect(await as(ADMIN, "select * from reports")).toHaveLength(1);
     await as(ADMIN, "update accounts set status = 'suspended' where id = $1", [HANA]);
     await expect(as(HANA, "select request_talk($1, 'movie')", [TARO])).rejects.toThrow("not allowed");

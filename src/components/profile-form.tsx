@@ -2,7 +2,7 @@
 
 import { Check } from "lucide-react";
 import { useState } from "react";
-import { AVATAR_IDS, MAX_BIO, MAX_NICKNAME, MAX_TOPICS, TOPICS, TOPIC_IDS, type TopicId } from "@/lib/constants";
+import { AVATAR_IDS, IS_DEMO, MAX_BIO, MAX_NICKNAME, MAX_TOPICS, TOPICS, TOPIC_IDS, type TopicId } from "@/lib/constants";
 import { getRepository } from "@/lib/data";
 import type { Account, ProfileInput } from "@/lib/types";
 import { errorMessage } from "@/lib/use-query";
@@ -42,7 +42,7 @@ export function ProfileForm({ me, submitLabel, onSaved }: { me: Account; submitL
             {form.photo && <button type="button" onClick={() => set({ photo: null })} className="min-h-11 px-5 text-sm text-ink-soft underline">写真を外す</button>}
           </div>
         </div>
-        <p className="mb-4 text-xs leading-relaxed text-ink-soft">風景やペット、好きな物の写真がおすすめです。QRコードや連絡先が写った写真、ほかの人が写った写真は使えません。運営の確認が終わるまで、相手には下の絵のアイコンが表示されます。試作品では、写真はこのブラウザの中だけに保存されます。</p>
+        <p className="mb-4 text-xs leading-relaxed text-ink-soft">風景やペット、好きな物の写真がおすすめです。QRコードや連絡先が写った写真、ほかの人が写った写真は使えません。運営の確認が終わるまで、相手には下の絵のアイコンが表示されます。{IS_DEMO && "試作品では、写真はこのブラウザの中だけに保存されます。"}</p>
         <div className="grid grid-cols-4 justify-items-center gap-y-3">
           {AVATAR_IDS.map((id) => (
             <button key={id} type="button" aria-pressed={form.avatar === id} onClick={() => set({ avatar: id })} className={`rounded-full ${form.avatar === id ? "ring-3 ring-violet ring-offset-2" : ""}`}><Avatar id={id} className="size-15" /></button>

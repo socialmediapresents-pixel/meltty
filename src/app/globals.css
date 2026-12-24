@@ -41,3 +41,12 @@
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
 }
+
+/* 8秒たっても読み込みが終わらないときだけ見せる */
+.appear-late {
+  visibility: hidden;
+  animation: appear-late 0s 8s forwards;
+}
+@keyframes appear-late {
+  to { visibility: visible; }
+}

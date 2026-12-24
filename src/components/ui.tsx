@@ -50,10 +50,15 @@ export function Screen({ children }: { children: React.ReactNode }) {
   return <div className="mx-auto flex h-dvh w-full max-w-md flex-col bg-white pt-[env(safe-area-inset-top)] sm:shadow-card">{children}</div>;
 }
 
+/** 電波が悪いなどで長くかかったときは、読み込み直すボタンを出す */
 export function Loading() {
   return (
-    <div className="grid flex-1 place-items-center" role="status" aria-label="読み込み中">
+    <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6" role="status" aria-label="読み込み中">
       <span className="size-8 animate-spin rounded-full border-[3px] border-lilac border-t-violet" />
+      <div className="appear-late text-center text-sm text-ink-soft">
+        <p>時間がかかっています。電波の状態を確認してください。</p>
+        <button type="button" className="min-h-11 text-violet underline" onClick={() => window.location.reload()}>読み込み直す</button>
+      </div>
     </div>
   );
 }

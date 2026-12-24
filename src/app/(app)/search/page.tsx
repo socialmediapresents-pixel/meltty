@@ -29,7 +29,7 @@ export default function SearchPage() {
         <p className="mt-3 text-xs leading-relaxed text-ink-soft">趣味の合う人に、トークを申し込めます。連絡先の交換と、会う約束は禁止です。</p>
         {!data ? <Loading /> : data.total === 0 ? <p className="py-12 text-center text-sm text-ink-soft">合う人がいませんでした。<br />条件を変えてさがしてください。</p> : (
           <>
-            <p className="mt-4 text-sm font-bold" role="status">{data.total}人</p>
+            <p className="mt-4 text-sm font-bold" role="status">{data.total}人{data.more && "以上"}</p>
             <ul className="divide-y divide-line">
               {data.rows.map((m) => (
                 <li key={m.id}>
@@ -44,7 +44,7 @@ export default function SearchPage() {
                 </li>
               ))}
             </ul>
-            {data.rows.length < data.total && <Button variant="secondary" className="mt-3 w-full" onClick={() => setLimit(limit + STEP)}>もっと見る</Button>}
+            {(data.more || data.rows.length < data.total) && <Button variant="secondary" className="mt-3 w-full" onClick={() => setLimit(limit + STEP)}>もっと見る</Button>}
           </>
         )}
       </div>

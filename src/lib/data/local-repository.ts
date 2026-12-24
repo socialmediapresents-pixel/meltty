@@ -1,12 +1,12 @@
 import { adPerformance, isAdRunning, isTalkAdDue, revenueReport } from "../ads";
 import {
-  AVATARS, PREFECTURES, FREE_PHOTOS_PER_DAY, FREE_TALKS_PER_DAY, DEMO_EMAIL_DOMAIN, DEMO_PASSWORD, MAX_BIO, MAX_MESSAGE, MAX_NICKNAME, MAX_THREADS_PER_DAY, MAX_THREAD_TITLE, MAX_TOPICS, MAX_WAITING_REQUESTS, MEMBER_GOAL, MIN_AGE, PREMIUM_ENABLED, REQUEST_DAYS,
+  FREE_PHOTOS_PER_DAY, FREE_TALKS_PER_DAY, DEMO_EMAIL_DOMAIN, DEMO_PASSWORD, MAX_THREADS_PER_DAY, MAX_WAITING_REQUESTS, MEMBER_GOAL, PREMIUM_ENABLED, REQUEST_DAYS,
   TALKS_PER_AD, TOPICS, isTopic, type TopicId,
 } from "../constants";
-import { findContact, findSplitPhone, isSolicitation } from "../contact-guard";
+import { findSplitPhone } from "../contact-guard";
 import { OFFICIAL, dailyId, dailyThread } from "../daily";
-import { ageOn, dateKey, isDateKey } from "../date";
-import { isPhotoData, type PhotoKind } from "../photo-file";
+import { dateKey } from "../date";
+import type { PhotoKind } from "../photo-file";
 import { LIMIT_HINT, nextRenewal, planStatus, usageOn } from "../plan";
 import { createSeedAds, createSeedStats } from "../seed/ads";
 import { createSeedBoard } from "../seed/board";
@@ -17,6 +17,7 @@ import type {
   ThreadInput, ThreadSort, ThreadSummary,
 } from "../types";
 import { AppError, type AdminOverview, type KoiroRepository, type MemberQuery, type MemberSearch, type SignUpInput, type StartedTalk } from "./repository";
+import { UNDERAGE, checkAd, checkBirthdate, checkMessage, checkNickname, checkPost, checkProfile, checkThread, isAdult, rejectContact } from "./validation";
 
 export const STORAGE_KEY = "koiro-demo-v5";
 const PAGE_SIZE = 20;
@@ -55,17 +56,6 @@ const REPLIES = [
 ];
 
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-
-function rejectContact(found: string | null) {
-  if (found) throw new AppError(found === "禁止用語"
-    ? "「LINE」「連絡先」などの禁止用語は送れません。連絡先の交換はできません。"
-    : `連絡先は送れません（${found}と判断しました）。Koiroの中だけでお話しください。`);
-}
-
-function checkBoardText(text: string) {
-  rejectContact(findContact(text));
-  if (isSolicitation(text)) throw new AppError("恋人や会う相手の募集と、18歳未満と分かる内容は書けません。");
-}
 
 function removePost(db: Db, { threadId, postId }: PostRef) {
   if (postId) db.posts = db.posts.filter((p) => p.id !== postId);
@@ -250,14 +240,6 @@ export class LocalRepository implements KoiroRepository {
     return talk;
   }
 
-  private checkNickname(value: string): string {
-    const nickname = value.trim();
-    if (!nickname || nickname.length > MAX_NICKNAME) throw new AppError(`ニックネームは1〜${MAX_NICKNAME}文字で入力してください。`);
-    rejectContact(findContact(nickname));
-    if (/運営|公式|koiro|コイロ/i.test(nickname.normalize("NFKC"))) throw new AppError("運営と間違えやすいニックネームは使えません。");
-    return nickname;
-  }
-
   // ---- 会員登録・ログイン ----
 
   async getMe() {
@@ -272,7 +254,7 @@ export class LocalRepository implements KoiroRepository {
       throw new AppError(`試作品では @${DEMO_EMAIL_DOMAIN} の架空アドレスだけを使えます。`);
     }
     if (password !== DEMO_PASSWORD) throw new AppError(`試作品のパスワードは ${DEMO_PASSWORD} で共通です。`);
-    const name = this.checkNickname(nickname);
+    const name = checkNickname(nickname);
     this.write((db) => {
       if (db.accounts.some((a) => a.email === address)) throw new AppError("このメールアドレスは登録済みです。");
       const account = demoAccount(newId(), {
@@ -281,6 +263,7 @@ export class LocalRepository implements KoiroRepository {
       db.accounts.push(account);
       db.sessionId = account.id;
     });
+    return "done" as const;
   }
 
   async signIn(email: string, password: string) {
@@ -292,14 +275,21 @@ export class LocalRepository implements KoiroRepository {
     });
   }
 
+  async requestPasswordReset() {
+    throw new AppError("試作品のパスワードは共通なので、変更できません。");
+  }
+
+  async setPassword() {
+    throw new AppError("試作品のパスワードは共通なので、変更できません。");
+  }
+
   async signOut() {
     this.write((db) => void (db.sessionId = null));
   }
 
   async verifyAge(birthdate: string) {
-    const today = dateKey(this.now());
-    if (!isDateKey(birthdate) || birthdate > today || birthdate < "1900-01-01") throw new AppError("生年月日を正しく入力してください。");
-    if (ageOn(birthdate, this.now()) < MIN_AGE) throw new AppError("18歳未満の方はご利用いただけません。");
+    checkBirthdate(birthdate, this.now());
+    if (!isAdult(birthdate, this.now())) throw new AppError(UNDERAGE);
     this.write((db) => {
       const me = this.accountOf(db);
       if (me.ageVerifiedAt) throw new AppError("年齢確認は完了しています。");
@@ -309,19 +299,12 @@ export class LocalRepository implements KoiroRepository {
   }
 
   async saveProfile(input: ProfileInput) {
-    const nickname = this.checkNickname(input.nickname);
-    const bio = input.bio.trim();
-    if (!input.avatar || !Object.hasOwn(AVATARS, input.avatar)) throw new AppError("アイコンを選んでください。");
-    if (input.photo && !isPhotoData(input.photo, "icon")) throw new AppError("この写真は使えません。別の写真を選んでください。");
-    if (bio.length > MAX_BIO) throw new AppError(`ひとことは${MAX_BIO}文字以内で入力してください。`);
-    rejectContact(findContact(bio));
-    if (input.topics.length > MAX_TOPICS || !input.topics.every(isTopic)) throw new AppError(`好きな話題は${MAX_TOPICS}個まで選べます。`);
-    if (input.prefecture && !PREFECTURES.includes(input.prefecture)) throw new AppError("都道府県を選び直してください。");
     this.write((db) => {
       const me = this.accountOf(db);
       if (!me.ageVerifiedAt) throw new AppError("先に年齢確認を完了してください。");
-      if (input.photo !== me.photo) me.photoApproved = false;
-      Object.assign(me, { nickname, bio, avatar: input.avatar, photo: input.photo, topics: input.topics, prefecture: input.prefecture });
+      const clean = checkProfile(input, me.photo);
+      if (clean.photo !== me.photo) me.photoApproved = false;
+      Object.assign(me, clean);
     });
   }
 
@@ -439,7 +422,7 @@ export class LocalRepository implements KoiroRepository {
   async searchMembers({ prefecture, topic, limit }: MemberSearch) {
     const db = this.read();
     const found = this.newPartners(db, this.memberOf(db)).filter((m) => (!prefecture || m.prefecture === prefecture) && (!topic || m.topics.includes(topic)));
-    return { rows: found.slice(0, limit).flatMap((m) => this.profileOf(db, m.id) ?? []), total: found.length };
+    return { rows: found.slice(0, limit).flatMap((m) => this.profileOf(db, m.id) ?? []), total: found.length, more: false };
   }
 
   async getRelation(memberId: string): Promise<Relation> {
@@ -554,14 +537,13 @@ export class LocalRepository implements KoiroRepository {
   }
 
   async sendMessage(talkId: string, body: string) {
-    const text = body.trim();
+    const text = checkMessage(body);
     if (!text) return;
-    if (text.length > MAX_MESSAGE) throw new AppError(`メッセージは${MAX_MESSAGE}文字以内で入力してください。`);
     const talk = this.write((db) => {
       const me = this.memberOf(db);
       const open = this.openTalk(db, me, talkId);
       const mine = this.messagesOf(db, talkId).filter((m) => m.senderId === me.id).map((m) => m.body);
-      rejectContact(findContact(text) ?? findSplitPhone(mine, text));
+      rejectContact(findSplitPhone(mine, text));
       db.messages.push({ id: newId(), talkId, senderId: me.id, body: text, at: this.now().toISOString() });
       return { ...open, partner: partnerId(open, me.id) };
     });
@@ -648,22 +630,15 @@ export class LocalRepository implements KoiroRepository {
   }
 
   async createThread(input: ThreadInput) {
-    const title = input.title.trim();
-    const body = input.body.trim();
-    if (!isTopic(input.topic)) throw new AppError("話題を選んでください。");
-    if (!title || title.length > MAX_THREAD_TITLE) throw new AppError(`題名は1〜${MAX_THREAD_TITLE}文字で入力してください。`);
-    if (!body || body.length > MAX_MESSAGE) throw new AppError(`本文は1〜${MAX_MESSAGE}文字で入力してください。`);
-    checkBoardText(title);
-    checkBoardText(body);
-    if (input.photo && !isPhotoData(input.photo, "thread")) throw new AppError("この写真は使えません。別の写真を選んでください。");
+    const { topic, title, body, photo } = checkThread(input);
     const thread = this.write((db) => {
       const me = this.memberOf(db);
       const today = dateKey(this.now());
       if (db.threads.filter((t) => t.authorId === me.id && dateKey(new Date(t.createdAt)) === today).length >= MAX_THREADS_PER_DAY) {
         throw new AppError(`スレッドを作れるのは1日${MAX_THREADS_PER_DAY}個までです。`);
       }
-      if (input.photo) this.useQuota(db, me, "photos");
-      const created: Thread = { id: newId(), topic: input.topic, title, body, photo: input.photo, photoApproved: false, authorId: me.id, createdAt: this.now().toISOString(), favoritedBy: [] };
+      if (photo) this.useQuota(db, me, "photos");
+      const created: Thread = { id: newId(), topic, title, body, photo, photoApproved: false, authorId: me.id, createdAt: this.now().toISOString(), favoritedBy: [] };
       db.threads.push(created);
       return created;
     });
@@ -680,11 +655,7 @@ export class LocalRepository implements KoiroRepository {
   }
 
   async addPost(threadId: string, body: string, photo: string | null = null) {
-    const text = body.trim();
-    if (!text) throw new AppError(photo ? "写真には、ひとこと添えてください。" : "返信を入力してください。");
-    if (text.length > MAX_MESSAGE) throw new AppError(`返信は${MAX_MESSAGE}文字以内で入力してください。`);
-    checkBoardText(text);
-    if (photo && !isPhotoData(photo, "post")) throw new AppError("この写真は使えません。別の写真を選んでください。");
+    const text = checkPost(body, photo);
     this.write((db) => {
       const me = this.memberOf(db);
       this.visibleThread(db, me, threadId);
@@ -909,10 +880,7 @@ export class LocalRepository implements KoiroRepository {
   }
 
   async saveAd(input: AdInput, adId?: string) {
-    const clean = { ...input, sponsor: input.sponsor.trim(), title: input.title.trim(), body: input.body.trim(), cta: input.cta.trim() };
-    if (!clean.sponsor || !clean.title || !clean.cta) throw new AppError("企業名・見出し・ボタンの文言を入力してください。");
-    if ([clean.cpm, clean.cpc, clean.monthlyFee].some((n) => !Number.isFinite(n) || n < 0)) throw new AppError("金額は0以上の数字で入力してください。");
-    if (!isDateKey(clean.startDate) || !isDateKey(clean.endDate) || clean.startDate > clean.endDate) throw new AppError("掲載期間をご確認ください。");
+    const clean = checkAd(input);
     this.write((db) => {
       this.requireAdmin(db);
       if (!adId) {

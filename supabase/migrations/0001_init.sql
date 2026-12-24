@@ -1,4 +1,4 @@
--- Koiro 初期スキーマ（将来の Supabase 接続用。試作品では使わない）
+-- Koiro 初期スキーマ（NEXT_PUBLIC_DATA_SOURCE=supabase のときに使う。試作品モードでは使わない）
 -- 方針:
 --   * 生年月日・権限・利用状態は accounts に置き、本人にも書き換えさせない
 --   * 他人のプロフィールは関数経由で、ニックネーム・アイコン・ひとこと・話題・都道府県（任意）だけを返す（性別は扱わず、年齢は返さない）
@@ -299,20 +299,79 @@ create trigger posts_photo_limit before insert on posts for each row execute fun
 
 -- ---- 会員の操作 ----
 
--- 掲示板の一覧。sort は popular / newest / favorite
-create function list_threads(sort text, search text default '', batch integer default 30)
-returns table (id uuid, topic text, title text, reply_count integer, last_at timestamptz, created_at timestamptz, favorite boolean, photo_path text, daily_on date)
+-- 掲示板の一覧。sort は popular / newest / favorite。今日のお題は別に出すので、さがしたときとお気に入り以外では除く
+create function list_threads(sort text, search text default '', search_topics text[] default '{}', only_thread uuid default null, batch integer default 50)
+returns table (id uuid, topic text, title text, body text, reply_count integer, last_at timestamptz, created_at timestamptz, favorite boolean, photo_path text, photo_approved boolean, daily_on date, author_id uuid, nickname text, avatar text)
 language sql stable security definer set search_path = '' as $$
-  select t.id, t.topic, t.title, t.reply_count, t.last_at, t.created_at, f.member_id is not null,
-    case when t.photo_approved or t.author_id = (select auth.uid()) then t.photo_path end, t.daily_on
+  select t.id, t.topic, t.title, t.body, t.reply_count, t.last_at, t.created_at, f.member_id is not null,
+    case when t.photo_approved or t.author_id = (select auth.uid()) then t.photo_path end, t.photo_approved, t.daily_on, t.author_id, p.nickname, p.avatar
   from public.threads t
+  left join public.profiles p on p.id = t.author_id
   left join public.favorites f on f.thread_id = t.id and f.member_id = (select auth.uid())
-  where (sort <> 'favorite' or f.member_id is not null)
-    and (search = '' or strpos(lower(t.title || ' ' || t.body), lower(search)) > 0)
+  where (only_thread is null or t.id = only_thread)
+    and (sort <> 'favorite' or f.member_id is not null)
+    and (search = '' or t.topic = any (search_topics) or strpos(lower(t.title || ' ' || t.body), lower(search)) > 0)
+    and (sort = 'favorite' or search <> '' or only_thread is not null or t.daily_on is distinct from (now() at time zone 'Asia/Tokyo')::date)
+    and (p.id is not null or t.daily_on is not null)
     and public.can_see_thread(t.author_id, t.daily_on)
   order by case when sort = 'popular' then t.reply_count end desc nulls last, t.created_at desc
   limit least(greatest(batch, 1), 50)
 $$;
+
+-- お題の候補。src/lib/daily.ts と同じ内容（テストで確かめる）
+create table daily_prompts (
+  position integer primary key,
+  topic text not null,
+  title text not null
+);
+insert into daily_prompts values
+  (0, 'chat', '今日いちばん笑ったことは？'),
+  (1, 'food', '最後の晩ごはんに選ぶなら、何にする？'),
+  (2, 'movie', '人にすすめて喜ばれた映画は？'),
+  (3, 'music', '元気を出したい朝に聴く曲は？'),
+  (4, 'game', 'いちばん長く遊んだゲームは？'),
+  (5, 'book', '何度も読み返した本やマンガは？'),
+  (6, 'pet', '動物に言われてみたいひとことは？'),
+  (7, 'travel', '旅先で食べた、忘れられない味は？'),
+  (8, 'sports', '観ていて思わず声が出た試合は？'),
+  (9, 'work', '集中したいとき、最初にすることは？'),
+  (10, 'chat', '最近買ってよかった小さなものは？'),
+  (11, 'food', 'おにぎりの具、ひとつだけ選ぶなら？'),
+  (12, 'movie', '続きが気になって夜ふかしした作品は？'),
+  (13, 'music', '歌詞を全部おぼえている曲は？'),
+  (14, 'game', '思い出のゲーム音楽は？'),
+  (15, 'book', '表紙で選んで当たりだった一冊は？'),
+  (16, 'pet', 'もし一日だけ動物になれるなら？'),
+  (17, 'travel', 'かばんに必ず入れるものは？'),
+  (18, 'sports', '学生のころ、体育で好きだった種目は？'),
+  (19, 'work', '今日の自分をほめるなら、どこ？'),
+  (20, 'chat', '子どものころの、今思うとふしぎな遊びは？'),
+  (21, 'food', '目玉焼きには何をかける？'),
+  (22, 'chat', '休みの日、最初にすることは？'),
+  (23, 'food', 'コンビニでつい買うものは？'),
+  (24, 'music', 'カラオケの1曲目は？'),
+  (25, 'movie', '好きな悪役は？'),
+  (26, 'book', '登場人物と友だちになれるなら、だれ？'),
+  (27, 'chat', 'この季節でいちばん好きなところは？');
+
+-- 今日のお題の id。まだなければ、その日の最初に開いた人の操作で1件だけ作る
+create function daily_thread() returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare
+  today date := (now() at time zone 'Asia/Tokyo')::date;
+  found uuid;
+begin
+  if not public.is_verified_member() then return null; end if;
+  select id into found from public.threads where daily_on = today;
+  if found is null then
+    insert into public.threads (topic, title, body, daily_on, created_at, last_at)
+    select topic, title, '今日のお題です。ひとことだけでも、気軽に書いてください。', today, today::timestamp at time zone 'Asia/Tokyo', today::timestamp at time zone 'Asia/Tokyo'
+    from public.daily_prompts where position = (today - date '1970-01-01') % (select count(*) from public.daily_prompts)
+    on conflict (daily_on) do nothing;
+    select id into found from public.threads where daily_on = today;
+  end if;
+  return found;
+end $$;
 
 -- スレッドの写真。許可前は、作った本人と運営だけに返す
 create function thread_photo(target_thread uuid) returns text
@@ -331,9 +390,9 @@ begin
 end $$;
 
 -- 返信の写真。許可前は、書いた本人と運営だけに返す
-create function post_photos(target_thread uuid) returns table (post_id bigint, photo_path text)
+create function post_photos(target_thread uuid) returns table (post_id bigint, photo_path text, photo_approved boolean)
 language sql stable security definer set search_path = '' as $$
-  select r.id, r.photo_path from public.posts r join public.threads t on t.id = r.thread_id
+  select r.id, r.photo_path, r.photo_approved from public.posts r join public.threads t on t.id = r.thread_id
   where r.thread_id = target_thread and r.photo_path is not null
     and (public.is_admin() or (public.can_see_thread(t.author_id, t.daily_on) and public.can_see(r.author_id) and (r.photo_approved or r.author_id = (select auth.uid()))))
 $$;
@@ -361,9 +420,9 @@ $$;
 
 -- スレッドを書いた人と返信した人の、表示してよい情報
 create function thread_authors(target_thread uuid)
-returns table (id uuid, nickname text, avatar text, photo_path text)
+returns table (id uuid, nickname text, avatar text, photo_path text, bio text, topics text[], prefecture text)
 language sql stable security definer set search_path = '' as $$
-  select p.id, p.nickname, p.avatar, case when p.photo_approved then p.photo_path end
+  select p.id, p.nickname, p.avatar, case when p.photo_approved then p.photo_path end, p.bio, p.topics, p.prefecture
   from public.profiles p
   where p.id in (select author_id from public.threads where threads.id = target_thread union select author_id from public.posts where thread_id = target_thread)
     and public.can_see(p.id)
@@ -413,7 +472,7 @@ language sql stable security definer set search_path = '' as $$
     and (wanted_topic is null or p.topics @> array[wanted_topic])
     and public.is_new_partner(p.id)
   order by p.id
-  limit least(greatest(max_rows, 1), 100)
+  limit least(greatest(max_rows, 1), 201)
 $$;
 
 -- 自分の申し込み。送った側には、断られても期限の7日までは返事待ちとして返す
@@ -483,24 +542,117 @@ language sql security definer set search_path = '' as $$
   update public.talks set closed_at = coalesce(closed_at, now()) where id = target_talk and (select auth.uid()) in (user_a, user_b)
 $$;
 
-create function mark_read(target_talk uuid) returns void
-language sql security definer set search_path = '' as $$
-  update public.talks set
-    a_read_at = case when user_a = (select auth.uid()) then now() else a_read_at end,
-    b_read_at = case when user_b = (select auth.uid()) then now() else b_read_at end
-  where id = target_talk and (select auth.uid()) in (user_a, user_b)
-$$;
+-- 未読を既読にする。相手の新しい発言がなければ何も変えず、false を返す
+create function mark_read(target_talk uuid) returns boolean
+language plpgsql security definer set search_path = '' as $$
+declare me uuid := auth.uid();
+begin
+  update public.talks t set
+    a_read_at = case when t.user_a = me then clock_timestamp() else t.a_read_at end,
+    b_read_at = case when t.user_b = me then clock_timestamp() else t.b_read_at end
+  where t.id = target_talk and me in (t.user_a, t.user_b) and exists (
+    select 1 from public.messages m where m.talk_id = t.id and m.sender_id <> me
+      and m.created_at > coalesce(case when t.user_a = me then t.a_read_at else t.b_read_at end, '-infinity'));
+  return found;
+end $$;
 
--- いま話している相手のプロフィール
+-- いま話している相手のプロフィールと、最後の発言、未読の数
 create function talk_partners()
-returns table (talk_id uuid, topic text, id uuid, nickname text, avatar text, photo_path text, bio text, topics text[], prefecture text)
+returns table (talk_id uuid, topic text, started_at timestamptz, id uuid, nickname text, avatar text, photo_path text, bio text, topics text[], prefecture text, last_id bigint, last_sender uuid, last_body text, last_at timestamptz, unread integer)
 language sql stable security definer set search_path = '' as $$
-  select m.id, m.topic, p.id, p.nickname, p.avatar, case when p.photo_approved then p.photo_path end, p.bio, p.topics, p.prefecture
+  select m.id, m.topic, m.created_at, p.id, p.nickname, p.avatar, case when p.photo_approved then p.photo_path end, p.bio, p.topics, p.prefecture,
+    l.id, l.sender_id, l.body, l.created_at,
+    (select count(*)::integer from public.messages u where u.talk_id = m.id and u.sender_id = p.id
+      and u.created_at > coalesce(case when m.user_a = (select auth.uid()) then m.a_read_at else m.b_read_at end, '-infinity'))
   from public.talks m
   join public.profiles p on p.id = case when m.user_a = (select auth.uid()) then m.user_b else m.user_a end
   join public.accounts a on a.id = p.id
+  left join lateral (select * from public.messages x where x.talk_id = m.id order by x.id desc limit 1) l on true
   where (select auth.uid()) in (m.user_a, m.user_b) and m.closed_at is null and a.status = 'active' and public.is_verified_member()
+  order by coalesce(l.created_at, m.created_at) desc
 $$;
+
+create function blocked_members()
+returns table (id uuid, nickname text, avatar text, photo_path text, bio text, topics text[], prefecture text)
+language sql stable security definer set search_path = '' as $$
+  select p.id, p.nickname, p.avatar, case when p.photo_approved then p.photo_path end, p.bio, p.topics, p.prefecture
+  from public.blocks b join public.profiles p on p.id = b.to_id
+  where b.from_id = (select auth.uid()) and public.is_verified_member()
+  order by b.created_at desc
+$$;
+
+-- 通報する。投稿の文章は、書きかえられないようサーバー側で写す
+create function send_report(target uuid, why text, note text default '', target_thread uuid default null, target_post bigint default null) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := auth.uid();
+  copied text;
+begin
+  if not public.is_verified_member() or target = me or not exists (select 1 from public.profiles where id = target) then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  if target_post is not null then
+    select body into copied from public.posts where id = target_post and thread_id = target_thread and author_id = target;
+  elsif target_thread is not null then
+    select title || E'\n' || body into copied from public.threads where id = target_thread and author_id = target;
+  end if;
+  if target_thread is not null and copied is null then raise exception 'not allowed' using errcode = '42501'; end if;
+  if (select count(*) from public.reports where reporter_id = me and created_at > now() - interval '1 day') >= 30 then
+    raise exception 'too many reports' using errcode = 'P0001';
+  end if;
+  insert into public.reports (reporter_id, target_id, reason, detail, thread_id, post_id, quote)
+  values (me, target, why, left(btrim(note), 500), target_thread, target_post, copied);
+end $$;
+
+-- ---- 運営の操作 ----
+
+create function resolve_report(target_report uuid, result report_status) returns void
+language plpgsql security definer set search_path = '' as $$
+declare r public.reports;
+begin
+  if not public.is_admin() or result = 'open' then raise exception 'not allowed' using errcode = '42501'; end if;
+  select * into r from public.reports where id = target_report for update;
+  if r.id is null or (result = 'removed' and r.quote is null) then raise exception 'not allowed' using errcode = '42501'; end if;
+  update public.reports set status = result where id = r.id;
+  if result in ('removed', 'suspended') and r.quote is not null then
+    if r.post_id is not null then delete from public.posts where id = r.post_id;
+    -- 返信への通報で、返信だけが先に消えていた場合は、スレッドまで消さない
+    elsif r.thread_id is not null and exists (select 1 from public.threads where id = r.thread_id and author_id = r.target_id and title || E'\n' || body = r.quote) then
+      delete from public.threads where id = r.thread_id;
+    end if;
+  end if;
+  if result = 'suspended' then update public.accounts set status = 'suspended' where id = r.target_id and role <> 'admin'; end if;
+end $$;
+
+-- 会員の一覧。プロフィール登録の途中の人は nickname が空
+create function admin_members(search text, wanted_status text, search_topics text[], page_no integer)
+returns table (id uuid, nickname text, avatar text, photo_path text, photo_approved boolean, bio text, topics text[], prefecture text, status account_status, created_at timestamptz, report_count bigint, total bigint)
+language sql stable security definer set search_path = '' as $$
+  select a.id, p.nickname, p.avatar, p.photo_path, coalesce(p.photo_approved, false), coalesce(p.bio, ''), coalesce(p.topics, '{}'), p.prefecture, a.status, a.created_at,
+    (select count(*) from public.reports r where r.target_id = a.id), count(*) over ()
+  from public.accounts a left join public.profiles p on p.id = a.id
+  where public.is_admin() and a.role = 'member'
+    and (wanted_status = 'all' or a.status::text = wanted_status)
+    and (search = '' or strpos(p.nickname, search) > 0 or a.id::text = search or p.topics && search_topics)
+  order by a.created_at desc, a.id
+  limit 20 offset greatest(page_no, 0) * 20
+$$;
+
+create function admin_overview() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.is_admin() then raise exception 'not allowed' using errcode = '42501'; end if;
+  return jsonb_build_object(
+    'members', (select count(*) from public.accounts where role = 'member'),
+    'activeMembers', (select count(*) from public.accounts where role = 'member' and status = 'active'),
+    'newThisMonth', (select count(*) from public.accounts where role = 'member' and created_at >= date_trunc('month', now() at time zone 'Asia/Tokyo') at time zone 'Asia/Tokyo'),
+    'campaign', public.is_campaign(),
+    'premiumMembers', (select count(*) from public.subscriptions where current_period_end > now()),
+    'pendingPhotos', (select count(*) from public.pending_photos()),
+    'talks', (select count(*) from public.talks where closed_at is null),
+    'openReports', (select count(*) from public.reports where status = 'open')
+  );
+end $$;
 
 -- 写真を差し替えたら、もう一度確認待ちにする
 create function reset_photo_approval() returns trigger
@@ -532,18 +684,44 @@ begin
 end $$;
 create trigger blocks_close_talk after insert on blocks for each row execute function close_talk_on_block();
 
+-- 登録の受付。はじめは閉じている。invite_code を入れると招待コードを知っている人だけ、is_open を true にすると誰でも登録できる
+create table registration (
+  only_row boolean primary key default true check (only_row),
+  is_open boolean not null default false,
+  invite_code text check (char_length(invite_code) >= 8)
+);
+insert into registration default values;
+
 create function create_account() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
+  if not exists (select 1 from public.registration where is_open or invite_code = new.raw_user_meta_data ->> 'invite_code') then
+    raise exception 'registration closed' using errcode = 'P0001';
+  end if;
   insert into public.accounts (id) values (new.id);
   return new;
 end $$;
 create trigger on_auth_user_created after insert on auth.users for each row execute function create_account();
 
--- 退会。関連データは外部キーの on delete cascade で消える
+-- 生年月日の自己申告。1人1回だけで、18歳未満と答えた人があとから書き直すことはできない
+create function declare_age(birth date) returns boolean
+language plpgsql security definer set search_path = '' as $$
+declare
+  today date := (now() at time zone 'Asia/Tokyo')::date;
+  account public.accounts;
+begin
+  select * into account from public.accounts where id = auth.uid() for update;
+  if account.id is null or account.status <> 'active' or account.age_verified_at is not null then raise exception 'not allowed' using errcode = '42501'; end if;
+  if account.birthdate is not null then return false; end if;
+  if birth is null or birth < date '1900-01-01' or birth > today then raise exception 'invalid date' using errcode = 'P0001'; end if;
+  update public.accounts set birthdate = birth, age_verified_at = case when birth <= (today - interval '18 years')::date then now() end where id = account.id;
+  return birth <= (today - interval '18 years')::date;
+end $$;
+
+-- 退会。凍結された人は、消して登録し直せないよう退会できない。関連データは外部キーの on delete cascade で消える
 create function withdraw() returns void
 language sql security definer set search_path = '' as $$
-  delete from auth.users where id = (select auth.uid()) and not public.is_admin()
+  delete from auth.users where id = (select id from public.accounts where id = (select auth.uid()) and status = 'active' and role = 'member')
 $$;
 
 create function record_ad_event(target_ad uuid, event text) returns void
@@ -574,6 +752,8 @@ alter table talks enable row level security;
 alter table messages enable row level security;
 alter table blocks enable row level security;
 alter table campaign enable row level security;
+alter table registration enable row level security;
+alter table daily_prompts enable row level security;
 alter table subscriptions enable row level security;
 alter table daily_usage enable row level security;
 alter table threads enable row level security;
@@ -586,7 +766,7 @@ alter table ad_daily_stats enable row level security;
 -- 既定の権限をいったん外し、必要なものだけ与える
 revoke all on all tables in schema public from anon, authenticated;
 revoke execute on all functions in schema public from public, anon, authenticated;
-grant execute on function is_admin, is_verified_member, plain_text, has_contact, has_solicitation, can_see, can_see_thread, is_campaign, list_threads, thread_photo, thread_authors, review_thread_photo, post_photos, review_post_photo, pending_photos, can_chat, search_members, my_requests, request_talk, answer_request, cancel_request, end_talk, mark_read, talk_partners, review_photo, withdraw, record_ad_event to authenticated;
+grant execute on function is_admin, is_verified_member, plain_text, has_contact, has_solicitation, can_see, can_see_thread, is_campaign, list_threads, thread_photo, thread_authors, review_thread_photo, post_photos, review_post_photo, pending_photos, can_chat, search_members, my_requests, request_talk, answer_request, cancel_request, end_talk, mark_read, talk_partners, is_new_partner, blocked_members, send_report, daily_thread, declare_age, resolve_report, admin_members, admin_overview, review_photo, withdraw, record_ad_event to authenticated;
 
 grant select on accounts, profiles, talks, messages, blocks, subscriptions, daily_usage, favorites, reports, ads, ad_daily_stats to authenticated;
 -- 許可前の写真の場所が漏れないよう、threads と posts の photo_path は直接読ませない
@@ -599,15 +779,15 @@ grant insert (from_id, to_id), delete on blocks to authenticated;
 grant insert (topic, title, body, photo_path, author_id), delete on threads to authenticated;
 grant insert (thread_id, author_id, body, photo_path), delete on posts to authenticated;
 grant insert (member_id, thread_id), delete on favorites to authenticated;
-grant insert (reporter_id, target_id, reason, detail, thread_id, post_id, quote), update (status) on reports to authenticated;
 grant insert, update on ads to authenticated;
 
 create policy accounts_read on accounts for select to authenticated using (id = (select auth.uid()) or (select is_admin()));
 create policy accounts_admin_update on accounts for update to authenticated using ((select is_admin()) and role <> 'admin') with check ((select is_admin()));
 
 create policy profiles_read on profiles for select to authenticated using (id = (select auth.uid()) or (select is_admin()));
-create policy profiles_insert on profiles for insert to authenticated with check (id = (select auth.uid()) and (select is_verified_member()));
-create policy profiles_update on profiles for update to authenticated using (id = (select auth.uid()) and (select is_verified_member())) with check (id = (select auth.uid()));
+-- 写真は、自分のフォルダに置いたものだけを使える
+create policy profiles_insert on profiles for insert to authenticated with check (id = (select auth.uid()) and (select is_verified_member()) and (photo_path is null or photo_path like (select auth.uid())::text || '/%'));
+create policy profiles_update on profiles for update to authenticated using (id = (select auth.uid()) and (select is_verified_member())) with check (id = (select auth.uid()) and (photo_path is null or photo_path like (select auth.uid())::text || '/%'));
 
 create policy talks_read on talks for select to authenticated using ((select auth.uid()) in (user_a, user_b) or (select is_admin()));
 
@@ -622,20 +802,18 @@ create policy subscriptions_read on subscriptions for select to authenticated us
 create policy daily_usage_read on daily_usage for select to authenticated using (member_id = (select auth.uid()));
 
 create policy threads_read on threads for select to authenticated using (can_see_thread(author_id, daily_on) or (select is_admin()));
-create policy threads_insert on threads for insert to authenticated with check (author_id = (select auth.uid()) and (select is_verified_member()));
+create policy threads_insert on threads for insert to authenticated with check (author_id = (select auth.uid()) and (select is_verified_member()) and (photo_path is null or photo_path like (select auth.uid())::text || '/%'));
 create policy threads_delete on threads for delete to authenticated using ((author_id = (select auth.uid()) and (select is_verified_member())) or (select is_admin()));
 
 create policy posts_read on posts for select to authenticated using ((can_see(author_id) and exists (select 1 from threads t where t.id = thread_id)) or (select is_admin()));
-create policy posts_insert on posts for insert to authenticated with check (author_id = (select auth.uid()) and (select is_verified_member()) and exists (select 1 from threads t where t.id = thread_id));
+create policy posts_insert on posts for insert to authenticated with check (author_id = (select auth.uid()) and (select is_verified_member()) and (photo_path is null or photo_path like (select auth.uid())::text || '/%') and exists (select 1 from threads t where t.id = thread_id));
 create policy posts_delete on posts for delete to authenticated using ((author_id = (select auth.uid()) and (select is_verified_member())) or (select is_admin()));
 
 create policy favorites_read on favorites for select to authenticated using (member_id = (select auth.uid()));
 create policy favorites_insert on favorites for insert to authenticated with check (member_id = (select auth.uid()) and exists (select 1 from threads t where t.id = thread_id));
 create policy favorites_delete on favorites for delete to authenticated using (member_id = (select auth.uid()));
 
-create policy reports_insert on reports for insert to authenticated with check (reporter_id = (select auth.uid()) and target_id <> reporter_id and (select is_verified_member()));
 create policy reports_admin_read on reports for select to authenticated using ((select is_admin()));
-create policy reports_admin_update on reports for update to authenticated using ((select is_admin())) with check ((select is_admin()));
 
 create policy ads_read on ads for select to authenticated using (status = 'active' or (select is_admin()));
 create policy ads_admin_insert on ads for insert to authenticated with check ((select is_admin()));

@@ -7,7 +7,7 @@ import { SponsorAd } from "@/components/ads";
 import { Avatar } from "@/components/avatar";
 import { Sheet } from "@/components/sheet";
 import { Button, ErrorText, Loading, PageHeader } from "@/components/ui";
-import { PREMIUM_ENABLED } from "@/lib/constants";
+import { IS_DEMO, PREMIUM_ENABLED } from "@/lib/constants";
 import { getRepository } from "@/lib/data";
 import { errorMessage, useQuery } from "@/lib/use-query";
 
@@ -31,7 +31,7 @@ export default function MyPage() {
       <div className="flex-1 space-y-6 overflow-y-auto px-4 pt-2 pb-6">
         <section className="flex items-center gap-4">
           <Avatar id={me.avatar} photo={me.photo} className="size-20" />
-          <div className="min-w-0"><h2 className="text-xl font-bold">{me.nickname}</h2>{me.bio && <p className="mt-1 text-sm">{me.bio}</p>}<p className="mt-1 text-xs text-ink-soft">年齢確認済み（デモ）{me.photo && !me.photoApproved && "・写真は確認中"}</p></div>
+          <div className="min-w-0"><h2 className="text-xl font-bold">{me.nickname}</h2>{me.bio && <p className="mt-1 text-sm">{me.bio}</p>}<p className="mt-1 text-xs text-ink-soft">年齢確認済み{IS_DEMO && "（デモ）"}{me.photo && !me.photoApproved && "・写真は確認中"}</p></div>
         </section>
         <SponsorAd slot={1} />
         <nav aria-label="設定" className="divide-y divide-line">

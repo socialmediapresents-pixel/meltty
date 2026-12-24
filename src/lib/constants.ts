@@ -1,3 +1,7 @@
+/** 試作品（ブラウザ内保存）か、本物のサーバーにつなぐか。本物は NEXT_PUBLIC_DATA_SOURCE=supabase のときだけ */
+export const IS_DEMO: boolean = process.env.NEXT_PUBLIC_DATA_SOURCE !== "supabase";
+/** 本物のサーバーでのパスワードの最短の長さ。supabase/config.jsonc と合わせる */
+export const MIN_PASSWORD = 10;
 export const MIN_AGE = 18;
 /** 有料プランを始めるか。false の間は全員がすべて無料で、料金の画面と文章も出さない */
 export const PREMIUM_ENABLED: boolean = false;
