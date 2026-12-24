@@ -389,7 +389,7 @@ test("お知らせページは横にはみ出さず、入力欄がなく、規�
   await page.getByRole("link", { name: "お知らせページ" }).click();
   await expect(page.getByRole("heading", { name: /1,000人になるまで/ })).toBeVisible();
   await expect(page.locator("input, textarea, select")).toHaveCount(0);
-  await expect(page.getByText("公式SNSは準備中です。")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Instagramで見る" })).toHaveAttribute("href", "https://www.instagram.com/koiro20261224/");
   for (const width of [320, 390, 768, 1280]) {
     await page.setViewportSize({ width, height: 800 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), String(width)).toBeLessThanOrEqual(0);

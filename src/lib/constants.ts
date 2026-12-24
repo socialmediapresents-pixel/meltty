@@ -15,8 +15,8 @@ export const FREE_TALKS_PER_DAY = 3;
 export const FREE_PHOTOS_PER_DAY = 3;
 /** 月額（円・税込） */
 export const PREMIUM_PRICE = 980;
-/** 公式SNS。アカウントを作ったら { name: "X", url: "https://..." } の形で足す */
-export const OFFICIAL_SNS: { name: string; url: string }[] = [];
+/** 公式SNS。増えたら { name: "X", url: "https://..." } の形で足す */
+export const OFFICIAL_SNS: { name: string; url: string }[] = [{ name: "Instagram", url: "https://www.instagram.com/koiro20261224/" }];
 
 /** 試作品の全アカウント共通。本物のパスワードは扱わない。 */
 export const DEMO_PASSWORD = "demo1234";
