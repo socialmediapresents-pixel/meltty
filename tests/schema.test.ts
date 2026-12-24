@@ -132,6 +132,15 @@ describe("Supabase 用スキーマ", () => {
     expect(await seen(TARO)).toBe("c.jpg");
     expect((await as(TARO, "select * from list_threads('newest', '写真つき')"))[0]).toMatchObject({ photo_path: "c.jpg" });
 
+    const [{ id: postId }] = await as<{ id: string }>(TARO, "insert into posts (thread_id, author_id, body, photo_path) values ($1, $2, '返信の写真', 'd.jpg') returning id", [photoId, TARO]) as [{ id: string }];
+    const replies = async (who: string) => (await as(who, "select * from post_photos($1)", [photoId])).length;
+    expect([await replies(TARO), await replies(KEN), await replies(ADMIN)]).toEqual([1, 0, 1]);
+    await expect(as(KEN, "select photo_path from posts")).rejects.toThrow("permission denied");
+    await expect(as(TARO, "select review_post_photo($1, 'd.jpg', true)", [postId])).rejects.toThrow("not allowed");
+    expect(await as(ADMIN, "select * from pending_photos() where kind = 'post'")).toMatchObject([{ id: String(postId), title: "返信の写真" }]);
+    await as(ADMIN, "select review_post_photo($1, 'd.jpg', true)", [postId]);
+    expect(await replies(KEN)).toBe(1);
+
     await as(TARO, "delete from threads where id = $1", [photoId]);
     expect(await seen(KEN)).toBe("c.jpg");
     await as(KEN, "delete from threads");

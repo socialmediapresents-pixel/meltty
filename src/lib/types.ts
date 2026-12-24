@@ -89,6 +89,10 @@ export interface Post {
   threadId: string;
   authorId: string;
   body: string;
+  /** 添えた写真。なければ null */
+  photo: string | null;
+  /** 運営が写真を確認したか */
+  photoApproved: boolean;
   at: string;
 }
 
@@ -109,7 +113,7 @@ export interface ThreadInput {
 }
 
 export interface ThreadSummary {
-  /** photo は、許可済みか自分のスレッドのときだけ入る */
+  /** photo は、許可済みか自分の投稿のときだけ入る */
   thread: Thread;
   author: PublicProfile;
   replies: number;
@@ -122,13 +126,13 @@ export interface ThreadDetail extends ThreadSummary {
   posts: { post: Post; author: PublicProfile; mine: boolean }[];
 }
 
-/** 運営の確認を待っている写真。id は会員かスレッドの ID */
+/** 運営の確認を待っている写真。id は会員・スレッド・返信の ID */
 export interface PendingPhoto {
   kind: PhotoKind;
   id: string;
   photo: string;
   nickname: string;
-  /** スレッドの題名。アイコンでは空 */
+  /** スレッドの題名か返信の文章。アイコンでは空 */
   title: string;
 }
 

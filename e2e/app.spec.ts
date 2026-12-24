@@ -203,7 +203,7 @@ test("掲示板でスレッドを作り、返信、お気に入り、検索、�
   await page.getByRole("button", { name: "作る", exact: true }).click();
   await expect(page.getByRole("heading", { name: "好きなおにぎりの具は？" })).toBeVisible();
   await expect(page.getByTestId("post")).toHaveCount(2, { timeout: 6000 });
-  await page.getByLabel("返信").fill("私は梅です");
+  await page.getByLabel("返信", { exact: true }).fill("私は梅です");
   await page.getByRole("button", { name: "送信" }).click();
   await expect(page.getByTestId("post")).toHaveCount(3);
   await page.getByRole("button", { name: "お気に入り" }).click();
@@ -271,4 +271,32 @@ test("スレッドに写真を付けると、許可されるまでほかの会�
   await switchTo("会員B");
   await page.goto(thread);
   await expect(page.getByRole("img", { name: "スレッドの写真" })).toBeVisible();
+});
+
+test("返信に写真を付けると確認中になり、許可後にほかの会員にも見える", async ({ page }) => {
+  await login(page, "会員A");
+  await page.goto("/board/thread-1");
+  await page.getByLabel("写真を選ぶ").setInputFiles("public/icon-512.png");
+  await expect(page.getByRole("img", { name: "選んだ写真" })).toBeVisible();
+  await page.getByRole("button", { name: "送信" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "ひとこと添えて" })).toBeVisible();
+  await page.getByLabel("返信", { exact: true }).fill("焼きそばです");
+  await page.getByRole("button", { name: "送信" }).click();
+  await expect(page.getByText("写真は確認中です。")).toBeVisible();
+  await expect(page.getByRole("img", { name: "選んだ写真" })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+
+  await page.goto("/me");
+  await page.getByRole("button", { name: "ログアウト" }).click();
+  await expect(page).toHaveURL(/login/);
+  await login(page, "管理者");
+  await page.getByRole("link", { name: "写真", exact: true }).click();
+  await expect(page.getByTestId("pending-photo")).toContainText("掲示板の返信");
+  await page.getByRole("button", { name: "許可" }).click();
+  await expect(page.getByText("確認待ちの写真はありません。")).toBeVisible();
+  await page.getByRole("button", { name: "ログアウト" }).click();
+  await expect(page).toHaveURL(/login/);
+  await login(page, "会員B");
+  await page.goto("/board/thread-1");
+  await expect(page.getByRole("img", { name: "返信の写真" })).toBeVisible();
 });

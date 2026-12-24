@@ -67,7 +67,7 @@ export interface KoiroRepository {
   listThreads(sort: ThreadSort, text: string): Promise<ThreadSummary[]>;
   getThread(threadId: string): Promise<ThreadDetail | null>;
   createThread(input: ThreadInput): Promise<string>;
-  addPost(threadId: string, body: string): Promise<void>;
+  addPost(threadId: string, body: string, photo?: string | null): Promise<void>;
   /** 自分の投稿だけを消せる。スレッドを消すと返信も消える */
   deletePost(ref: PostRef): Promise<void>;
   toggleFavorite(threadId: string): Promise<void>;

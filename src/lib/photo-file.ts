@@ -2,6 +2,7 @@
 const PHOTO_KINDS = {
   icon: { width: 192, height: 192, max: 60_000 },
   thread: { width: 640, height: 480, max: 160_000 },
+  post: { width: 480, height: 360, max: 80_000 },
 } as const;
 export type PhotoKind = keyof typeof PHOTO_KINDS;
 

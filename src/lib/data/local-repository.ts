@@ -414,17 +414,21 @@ export class LocalRepository implements KoiroRepository {
     return this.statusOf(db, authorId) === "active" && !this.isBlocked(db, me.id, authorId);
   }
 
+  /** 許可前の写真は、投稿した本人にだけ見せる */
+  private visiblePhoto(me: Account, item: Thread | Post) {
+    return item.photo && (item.photoApproved || item.authorId === me.id) ? item.photo : null;
+  }
+
   private threadView(db: Db, me: Account, thread: Thread): ThreadDetail | null {
     const author = this.profileOf(db, thread.authorId);
     if (!author || !this.canSee(db, me, author.id)) return null;
     const posts = db.posts.filter((p) => p.threadId === thread.id && this.canSee(db, me, p.authorId)).flatMap((post) => {
       const by = this.profileOf(db, post.authorId);
-      return by ? [{ post, author: by, mine: post.authorId === me.id }] : [];
+      return by ? [{ post: { ...post, photo: this.visiblePhoto(me, post) }, author: by, mine: post.authorId === me.id }] : [];
     });
     const mine = author.id === me.id;
-    const photo = thread.photo && (mine || thread.photoApproved) ? thread.photo : null;
     return {
-      thread: { ...thread, photo }, author, posts, replies: posts.length, lastAt: posts.at(-1)?.post.at ?? thread.createdAt,
+      thread: { ...thread, photo: this.visiblePhoto(me, thread) }, author, posts, replies: posts.length, lastAt: posts.at(-1)?.post.at ?? thread.createdAt,
       favorite: thread.favoritedBy.includes(me.id), mine,
     };
   }
@@ -481,19 +485,20 @@ export class LocalRepository implements KoiroRepository {
     const db = this.read();
     const author = this.seeds.find((m) => m.topics.includes(thread.topic) && this.statusOf(db, m.id) === "active" && !this.isBlocked(db, m.id, thread.authorId));
     if (!author || !db.threads.some((t) => t.id === thread.id)) return;
-    this.write((next) => void next.posts.push({ id: newId(), threadId: thread.id, authorId: author.id, body: "いいスレッドですね。みなさんの話も読みたいです。", at: this.now().toISOString() }));
+    this.write((next) => void next.posts.push({ id: newId(), threadId: thread.id, authorId: author.id, body: "いいスレッドですね。みなさんの話も読みたいです。", photo: null, photoApproved: false, at: this.now().toISOString() }));
   }
 
-  async addPost(threadId: string, body: string) {
+  async addPost(threadId: string, body: string, photo: string | null = null) {
     const text = body.trim();
-    if (!text) return;
+    if (!text) throw new AppError(photo ? "写真には、ひとこと添えてください。" : "返信を入力してください。");
     if (text.length > MAX_MESSAGE) throw new AppError(`返信は${MAX_MESSAGE}文字以内で入力してください。`);
     checkBoardText(text);
+    if (photo && !isPhotoData(photo, "post")) throw new AppError("この写真は使えません。別の写真を選んでください。");
     this.write((db) => {
       const me = this.memberOf(db);
       this.visibleThread(db, me, threadId);
       rejectContact(findSplitPhone(db.posts.filter((p) => p.threadId === threadId && p.authorId === me.id).map((p) => p.body), text));
-      db.posts.push({ id: newId(), threadId, authorId: me.id, body: text, at: this.now().toISOString() });
+      db.posts.push({ id: newId(), threadId, authorId: me.id, body: text, photo, photoApproved: false, at: this.now().toISOString() });
     });
   }
 
@@ -656,7 +661,8 @@ export class LocalRepository implements KoiroRepository {
   private pendingPhotos(db: Db): PendingPhoto[] {
     const icons = db.accounts.flatMap((a) => (a.role === "member" && a.photo && !a.photoApproved ? [{ kind: "icon" as const, id: a.id, photo: a.photo, nickname: a.nickname, title: "" }] : []));
     const threads = db.threads.flatMap((t) => (t.photo && !t.photoApproved ? [{ kind: "thread" as const, id: t.id, photo: t.photo, nickname: this.profileOf(db, t.authorId)?.nickname ?? "", title: t.title }] : []));
-    return [...icons, ...threads];
+    const posts = db.posts.flatMap((p) => (p.photo && !p.photoApproved ? [{ kind: "post" as const, id: p.id, photo: p.photo, nickname: this.profileOf(db, p.authorId)?.nickname ?? "", title: p.body }] : []));
+    return [...icons, ...threads, ...posts];
   }
 
   async listPendingPhotos() {
@@ -668,7 +674,8 @@ export class LocalRepository implements KoiroRepository {
   async reviewPhoto(kind: PhotoKind, id: string, approve: boolean) {
     this.write((db) => {
       this.requireAdmin(db);
-      const target = kind === "icon" ? db.accounts.find((a) => a.id === id) : db.threads.find((t) => t.id === id);
+      const rows: (Account | Thread | Post)[] = kind === "icon" ? db.accounts : kind === "thread" ? db.threads : db.posts;
+      const target = rows.find((row) => row.id === id);
       if (!target?.photo) throw new AppError("写真が見つかりません。");
       target.photoApproved = approve;
       if (!approve) target.photo = null;

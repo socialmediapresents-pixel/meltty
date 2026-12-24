@@ -123,6 +123,8 @@ create table posts (
   thread_id uuid not null references threads (id) on delete cascade,
   author_id uuid not null references accounts (id) on delete cascade,
   body text not null check (char_length(btrim(body)) between 1 and 500 and not has_contact(body) and not has_solicitation(body)),
+  photo_path text check (char_length(photo_path) <= 200),
+  photo_approved boolean not null default false,
   created_at timestamptz not null default now()
 );
 create index posts_thread_idx on posts (thread_id, id);
@@ -247,13 +249,33 @@ begin
   end if;
 end $$;
 
--- 運営の確認を待っている写真
-create function pending_photos() returns table (kind text, id uuid, photo_path text, nickname text, title text)
+-- 返信の写真。許可前は、書いた本人と運営だけに返す
+create function post_photos(target_thread uuid) returns table (post_id bigint, photo_path text)
 language sql stable security definer set search_path = '' as $$
-  select 'icon', p.id, p.photo_path, p.nickname, '' from public.profiles p where p.photo_path is not null and not p.photo_approved and public.is_admin()
+  select r.id, r.photo_path from public.posts r join public.threads t on t.id = r.thread_id
+  where r.thread_id = target_thread and r.photo_path is not null
+    and (public.is_admin() or (public.can_see(t.author_id) and public.can_see(r.author_id) and (r.photo_approved or r.author_id = (select auth.uid()))))
+$$;
+
+create function review_post_photo(target_post bigint, seen_path text, approve boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_admin() then raise exception 'not allowed' using errcode = '42501'; end if;
+  if approve then update public.posts set photo_approved = true where id = target_post and photo_path = seen_path;
+  else update public.posts set photo_path = null where id = target_post and photo_path = seen_path;
+  end if;
+end $$;
+
+-- 運営の確認を待っている写真
+create function pending_photos() returns table (kind text, id text, photo_path text, nickname text, title text)
+language sql stable security definer set search_path = '' as $$
+  select 'icon', p.id::text, p.photo_path, p.nickname, '' from public.profiles p where p.photo_path is not null and not p.photo_approved and public.is_admin()
   union all
-  select 'thread', t.id, t.photo_path, p.nickname, t.title from public.threads t join public.profiles p on p.id = t.author_id
+  select 'thread', t.id::text, t.photo_path, p.nickname, t.title from public.threads t join public.profiles p on p.id = t.author_id
   where t.photo_path is not null and not t.photo_approved and public.is_admin()
+  union all
+  select 'post', r.id::text, r.photo_path, p.nickname, r.body from public.posts r join public.profiles p on p.id = r.author_id
+  where r.photo_path is not null and not r.photo_approved and public.is_admin()
 $$;
 
 -- スレッドを書いた人と返信した人の、表示してよい情報
@@ -437,17 +459,18 @@ alter table ad_daily_stats enable row level security;
 -- 既定の権限をいったん外し、必要なものだけ与える
 revoke all on all tables in schema public from anon, authenticated;
 revoke execute on all functions in schema public from public, anon, authenticated;
-grant execute on function is_admin, is_verified_member, plain_text, has_contact, has_solicitation, can_see, list_threads, thread_photo, thread_authors, review_thread_photo, pending_photos, can_chat, start_talk, leave_queue, end_talk, mark_read, talk_partners, review_photo, withdraw, record_ad_event to authenticated;
+grant execute on function is_admin, is_verified_member, plain_text, has_contact, has_solicitation, can_see, list_threads, thread_photo, thread_authors, review_thread_photo, post_photos, review_post_photo, pending_photos, can_chat, start_talk, leave_queue, end_talk, mark_read, talk_partners, review_photo, withdraw, record_ad_event to authenticated;
 
-grant select on accounts, profiles, talk_queue, talks, messages, blocks, posts, favorites, reports, ads, ad_daily_stats to authenticated;
--- 許可前の写真の場所が漏れないよう、threads の photo_path は直接読ませない
+grant select on accounts, profiles, talk_queue, talks, messages, blocks, favorites, reports, ads, ad_daily_stats to authenticated;
+-- 許可前の写真の場所が漏れないよう、threads と posts の photo_path は直接読ませない
+grant select (id, thread_id, author_id, body, created_at) on posts to authenticated;
 grant select (id, topic, title, body, author_id, reply_count, created_at, last_at) on threads to authenticated;
 grant update (status) on accounts to authenticated;
 grant insert (id, nickname, avatar, photo_path, bio, topics), update (nickname, avatar, photo_path, bio, topics) on profiles to authenticated;
 grant insert (talk_id, sender_id, body) on messages to authenticated;
 grant insert (from_id, to_id), delete on blocks to authenticated;
 grant insert (topic, title, body, photo_path, author_id), delete on threads to authenticated;
-grant insert (thread_id, author_id, body), delete on posts to authenticated;
+grant insert (thread_id, author_id, body, photo_path), delete on posts to authenticated;
 grant insert (member_id, thread_id), delete on favorites to authenticated;
 grant insert (reporter_id, target_id, reason, detail, thread_id, post_id, quote), update (status) on reports to authenticated;
 grant insert, update on ads to authenticated;

@@ -225,6 +225,27 @@ describe("掲示板", () => {
     expect(await seen()).toBeNull();
   });
 
+  it("返信の写真も、運営が許可するまで本人にしか見えない", async () => {
+    const photo = "data:image/jpeg;base64,DDDD";
+    const seen = async (who: string) => {
+      await login(who);
+      return (await repo.getThread("thread-1"))!.posts.at(-1)!.post.photo;
+    };
+    await login("demo-a");
+    await expect(repo.addPost("thread-1", " ", photo)).rejects.toThrow("ひとこと");
+    await expect(repo.addPost("thread-1", "a", "https://example.com/a.jpg")).rejects.toThrow("写真");
+    await repo.addPost("thread-1", "焼きそばです", photo);
+    expect([await seen("demo-a"), await seen("demo-b")]).toEqual([photo, null]);
+    await login("admin");
+    const [pending] = await repo.listPendingPhotos();
+    expect(pending).toMatchObject({ kind: "post", photo, title: "焼きそばです" });
+    await repo.reviewPhoto("post", pending!.id, true);
+    expect(await seen("demo-b")).toBe(photo);
+    await login("admin");
+    await repo.reviewPhoto("post", pending!.id, false);
+    expect(await seen("demo-a")).toBeNull();
+  });
+
   it("自分の投稿だけを消せる。スレッドを消すと返信も消える", async () => {
     await login("demo-a");
     const id = await repo.createThread(input);
