@@ -233,7 +233,7 @@ export class SupabaseRepository implements KoiroRepository {
       if (error.code === "weak_password") throw new AppError("もっと推測されにくいパスワードにしてください。");
       if (error.code === "email_address_invalid" || error.code === "validation_failed") throw new AppError("メールアドレスを確認してください。");
       if (error.status === 429) throw new AppError("登録の操作が続いています。しばらく待ってからお試しください。");
-      fail(error, "登録できませんでした。招待コードを確認してください。");
+      fail(error, (await this.needsInvite().catch(() => false)) ? "登録できませんでした。招待コードを確認してください。" : "登録できませんでした。しばらく待ってからお試しください。");
     }
     return data.session ? "done" : "confirm";
   }
@@ -250,6 +250,10 @@ export class SupabaseRepository implements KoiroRepository {
       await this.client.auth.signOut({ scope: "local" });
       throw new AppError(SUSPENDED);
     }
+  }
+
+  async needsInvite() {
+    return this.rpc<boolean>("needs_invite");
   }
 
   async getContact() {

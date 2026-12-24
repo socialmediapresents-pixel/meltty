@@ -78,6 +78,8 @@ export interface KoiroRepository {
   saveProfile(input: ProfileInput): Promise<void>;
   withdraw(): Promise<void>;
 
+  /** 登録に招待コードが必要か */
+  needsInvite(): Promise<boolean>;
   /** 問い合わせ先のメールアドレス。まだ決めていないときは null */
   getContact(): Promise<string | null>;
 

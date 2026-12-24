@@ -1,5 +1,10 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
+import { createClient } from "@supabase/supabase-js";
 
+const { SUPABASE_URL = "http://127.0.0.1:54321", SUPABASE_SECRET_KEY = "" } = process.env;
+if (!/127\.0\.0\.1|localhost/.test(SUPABASE_URL)) throw new Error("このテストは手元のサーバーだけで動かします。");
+const admin = createClient(SUPABASE_URL, SUPABASE_SECRET_KEY, { auth: { persistSession: false } });
+const run = Date.now().toString(36);
 const MAILPIT = process.env.MAILPIT_URL ?? "http://127.0.0.1:54324";
 
 /** 手元のサーバーが送ったメールから、いちばん新しいリンクを取り出す */
@@ -88,4 +93,20 @@ test("登録、確認メール、年齢確認、掲示板、パスワードの�
   await page.getByRole("button", { name: "ログイン" }).click();
   await expect(page.getByText("メールアドレスまたはパスワードが違います")).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("受付を開くと、招待コードの欄が消えて、コードなしで登録できる", async ({ page }) => {
+  await admin.from("registration").update({ is_open: true }).eq("only_row", true).throwOnError();
+  try {
+    await page.goto("/signup");
+    await page.getByLabel("メールアドレス").fill(`open-${run}@example.com`);
+    await page.getByLabel("パスワード").fill("first-password-1");
+    await page.getByLabel("ニックネーム").fill("ひらく");
+    for (const box of await page.getByRole("checkbox").all()) await box.check();
+    await expect(page.getByLabel("招待コード")).toHaveCount(0);
+    await page.getByRole("button", { name: "年齢確認へ進む" }).click();
+    await expect(page.getByRole("heading", { name: "確認メールを送りました" })).toBeVisible();
+  } finally {
+    await admin.from("registration").update({ is_open: false }).eq("only_row", true).throwOnError();
+  }
 });

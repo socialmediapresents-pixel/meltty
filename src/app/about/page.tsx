@@ -7,7 +7,7 @@ import { Wordmark, buttonClass } from "@/components/ui";
 import { OFFICIAL_SNS, TOPICS, TOPIC_IDS } from "@/lib/constants";
 import { TALK_TIME } from "@/lib/daily";
 
-export const metadata: Metadata = { title: "招待制ではじめました" };
+export const metadata: Metadata = { title: "文字だけのおしゃべりアプリ" };
 
 const PROMISES = [
   ["突然トークは始まりません", "1対1のトークは、申し込まれた人がOKしたときだけ始まります。断っても、相手には知らされません。"],
@@ -27,7 +27,7 @@ export default function AboutPage() {
           <Wordmark className="text-7xl" />
           <h1 className="mt-4 font-display text-[28px] leading-snug font-bold md:text-4xl md:leading-snug">今日のことを、<br />だれかと少し話そう。</h1>
           <p className="mt-4 leading-relaxed text-ink-soft">掲示板でみんなと、1対1でゆっくりと。<br />文字だけの、おしゃべりアプリです。</p>
-          <p className="mt-5 text-lg font-bold">招待制ではじめました</p>
+          <p className="mt-5 text-lg font-bold">どなたでも登録できます（18歳以上）</p>
         </div>
       </section>
 

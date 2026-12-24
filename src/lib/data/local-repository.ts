@@ -287,6 +287,10 @@ export class LocalRepository implements KoiroRepository {
     this.write((db) => void (db.sessionId = null));
   }
 
+  async needsInvite() {
+    return false;
+  }
+
   async getContact() {
     return null;
   }
