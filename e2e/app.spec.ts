@@ -29,13 +29,11 @@ test("会員登録から年齢確認、プロフィール登録を経て、掲�
 
   await expect(page).toHaveURL(/age-check/);
   await page.getByLabel("生年月日").fill("2015-04-01");
-  await page.getByRole("button", { name: /サンプル書類/ }).click();
   await page.getByRole("button", { name: "確認して次へ" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "18歳未満" })).toBeVisible();
   await page.goto("/board");
   await expect(page).toHaveURL(/age-check/);
   await page.getByLabel("生年月日").fill("1997-04-01");
-  await page.getByRole("button", { name: /サンプル書類/ }).click();
   await page.getByRole("button", { name: "確認して次へ" }).click();
 
   await expect(page).toHaveURL(/onboarding/);
