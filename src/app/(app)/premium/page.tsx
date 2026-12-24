@@ -45,8 +45,8 @@ export default function PremiumPage() {
         <p className="rounded-2xl bg-blush px-4 py-3 text-sm leading-relaxed">試作品です。申し込んでも<b>お金はかかりません</b>。カード番号の入力もありません。</p>
         {plan.premium ? (
           <section className="mt-6" data-testid="plan-status">
-            <h2 className="text-xl font-bold">プレミアムを利用中です</h2>
-            <p className="mt-2 leading-relaxed">{plan.cancelled ? `解約済みです。${formatDay(plan.periodEnd!)}になると、無料プランに戻ります。` : `次の更新日は${formatDay(plan.periodEnd!)}、料金は${PREMIUM_PRICE}円（税込）です。`}</p>
+            <h2 className="text-xl font-bold">{plan.trial ? "プレミアムを無料で体験中です" : "プレミアムを利用中です"}</h2>
+            <p className="mt-2 leading-relaxed">{plan.trial ? `登録から1か月は、全員無料です。${formatDay(plan.periodEnd!)}になると、自動で無料プランに戻ります。申し込まないかぎり、料金はかかりません。` : plan.cancelled ? `解約済みです。${formatDay(plan.periodEnd!)}になると、無料プランに戻ります。` : `次の更新日は${formatDay(plan.periodEnd!)}、料金は${PREMIUM_PRICE}円（税込）です。`}</p>
           </section>
         ) : (
           <section className="mt-6">
@@ -61,6 +61,7 @@ export default function PremiumPage() {
         <p className="mt-3 text-xs leading-relaxed text-ink-soft">プレミアムでも、連絡先を送ることはできません。広告は表示されます。</p>
         <div className="mt-6">
           {!plan.premium ? <Button className="w-full" onClick={() => setSheet("join")}>申し込み内容を確認する</Button>
+            : plan.trial ? null
             : plan.cancelled ? <Button className="w-full" onClick={() => run(() => getRepository().startPremium())}>解約を取り消す</Button>
             : <Button variant="secondary" className="w-full" onClick={() => setSheet("cancel")}>解約する</Button>}
         </div>

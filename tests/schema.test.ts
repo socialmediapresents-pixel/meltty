@@ -29,7 +29,7 @@ beforeAll(async () => {
   await db.exec(`
     insert into auth.users select ('00000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid from generate_series(1, 50000) n;
     insert into auth.users values ('${HANA}'), ('${KEN}'), ('${TARO}'), ('${MINOR}'), ('${ADMIN}');
-    update accounts set birthdate = date '1975-01-01' + (right(id::text, 5)::int % 10000), age_verified_at = now();
+    update accounts set birthdate = date '1975-01-01' + (right(id::text, 5)::int % 10000), age_verified_at = now(), created_at = now() - interval '3 months';
     update accounts set birthdate = '1995-01-01' where id in ('${HANA}', '${KEN}', '${TARO}');
     update accounts set birthdate = current_date - interval '17 years', age_verified_at = null where id = '${MINOR}';
     update accounts set role = 'admin' where id = '${ADMIN}';
@@ -201,6 +201,15 @@ describe("Supabase 用スキーマ", () => {
     await start(id(204));
     await expect(start(id(205))).rejects.toThrow("talk limit");
     expect(await as(OSAKA, "select * from daily_usage")).toHaveLength(0);
+  });
+
+  it("登録から1か月は、契約がなくても上限がない", async () => {
+    const ME = id(300);
+    await db.query("update accounts set created_at = now() - interval '20 days' where id = $1", [ME]);
+    for (let i = 0; i < 4; i++) await as(ME, "select start_talk('music')");
+    await expect(as(ME, "update accounts set created_at = now() where id = $1", [ME])).rejects.toThrow("permission denied");
+    await db.query("update accounts set created_at = now() - interval '40 days' where id = $1", [ME]);
+    await expect(as(ME, "select start_talk('music')")).rejects.toThrow("talk limit");
   });
 
   it("年齢確認前の人は何もできず、自分で確認済みにもできない", async () => {

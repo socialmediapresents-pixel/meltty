@@ -246,7 +246,7 @@ describe("プラン", () => {
     await expect(repo.cancelPremium()).rejects.toThrow("利用していません");
     await repo.startPremium();
     for (let i = 0; i < 5; i++) await repo.startTalk("food");
-    expect(await repo.getPlan()).toEqual({ premium: true, periodEnd: "2027-01-21", cancelled: false, talksLeft: null, photosLeft: null });
+    expect(await repo.getPlan()).toEqual({ premium: true, trial: false, periodEnd: "2027-01-21", cancelled: false, talksLeft: null, photosLeft: null });
     now = new Date("2027-01-21T03:00:00Z");
     expect(await repo.getPlan()).toMatchObject({ premium: true, periodEnd: "2027-02-21" });
     await repo.cancelPremium();
@@ -256,6 +256,23 @@ describe("プラン", () => {
     expect(await repo.getPlan()).toMatchObject({ premium: false, talksLeft: 3 });
     await login("admin");
     expect((await repo.getOverview()).premiumMembers).toBe(0);
+  });
+
+  it("登録から1か月は全員無制限で、終わると課金されずに無料へ戻る", async () => {
+    await register("hana");
+    expect(await repo.getPlan()).toEqual({ premium: true, trial: true, periodEnd: "2027-01-21", cancelled: false, talksLeft: null, photosLeft: null });
+    for (let i = 0; i < 5; i++) await repo.startTalk("movie");
+    await expect(repo.startPremium()).rejects.toThrow("無料期間中");
+    await expect(repo.cancelPremium()).rejects.toThrow("利用していません");
+    await login("admin");
+    expect((await repo.getOverview()).premiumMembers).toBe(0);
+    await login("hana");
+    now = new Date("2027-01-20T14:59:00Z"); // 日本時間で最終日の23:59
+    expect(await repo.getPlan()).toMatchObject({ trial: true });
+    now = new Date("2027-01-20T15:00:00Z");
+    expect(await repo.getPlan()).toMatchObject({ premium: false, trial: false, talksLeft: 3 });
+    await repo.startPremium();
+    expect(await repo.getPlan()).toMatchObject({ premium: true, trial: false, periodEnd: "2027-02-21" });
   });
 
   it("月末に始めた契約は、短い月では月末に更新する", () => {

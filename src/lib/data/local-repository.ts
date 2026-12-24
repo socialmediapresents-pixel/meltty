@@ -86,7 +86,7 @@ function createDb(now: Date): Db {
     sessionId: null,
     accounts: [
       demoAccount("demo-a", { nickname: "ゆうき", avatar: "cat", topics: ["movie", "food"], bio: "デモ用の架空プロフィールです。" }),
-      demoAccount("demo-b", { nickname: "みづき", avatar: "moon", topics: ["book", "music"], bio: "デモ用の架空プロフィールです。" }),
+      demoAccount("demo-b", { createdAt: now.toISOString(), nickname: "みづき", avatar: "moon", topics: ["book", "music"], bio: "デモ用の架空プロフィールです。" }),
       demoAccount("admin", { role: "admin", nickname: "運営" }),
     ],
     suspendedSeedIds: [],
@@ -320,7 +320,9 @@ export class LocalRepository implements KoiroRepository {
     this.write((db) => {
       const me = this.memberOf(db);
       const today = dateKey(this.now());
-      if (planStatus(me, today).premium && me.premium) me.premium.endsAt = null;
+      const plan = planStatus(me, today);
+      if (plan.trial) throw new AppError("いまは無料期間中です。終わってから申し込めます。");
+      if (plan.premium && me.premium) me.premium.endsAt = null;
       else me.premium = { since: today, endsAt: null };
     });
   }
@@ -329,7 +331,8 @@ export class LocalRepository implements KoiroRepository {
     this.write((db) => {
       const me = this.memberOf(db);
       const today = dateKey(this.now());
-      if (!me.premium || !planStatus(me, today).premium) throw new AppError("プレミアムプランは利用していません。");
+      const plan = planStatus(me, today);
+      if (!me.premium || !plan.premium || plan.trial) throw new AppError("プレミアムプランは利用していません。");
       me.premium.endsAt ??= nextRenewal(me.premium.since, today);
     });
   }
@@ -667,7 +670,10 @@ export class LocalRepository implements KoiroRepository {
     const months = [...new Set([...db.adStats.map((s) => s.date.slice(0, 7)), month])].sort().reverse();
     return {
       members: people.length,
-      premiumMembers: db.accounts.filter((a) => a.role === "member" && a.status === "active" && planStatus(a, dateKey(this.now())).premium).length,
+      premiumMembers: db.accounts.filter((a) => {
+        const plan = planStatus(a, dateKey(this.now()));
+        return a.role === "member" && a.status === "active" && plan.premium && !plan.trial;
+      }).length,
       pendingPhotos: this.pendingPhotos(db).length,
       activeMembers: people.filter((p) => this.statusOf(db, p.id) === "active").length,
       newThisMonth: people.filter((p) => dateKey(new Date(p.createdAt)).startsWith(month)).length,

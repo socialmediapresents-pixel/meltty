@@ -39,6 +39,7 @@ export interface AdminOverview {
   members: number;
   activeMembers: number;
   pendingPhotos: number;
+  /** 申し込んだ会員だけ。無料期間中の人は含まない */
   premiumMembers: number;
   newThisMonth: number;
   talks: number;

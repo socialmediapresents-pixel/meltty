@@ -236,9 +236,12 @@ language sql stable security definer set search_path = '' as $$
     and not exists (select 1 from public.blocks b where (b.from_id = (select auth.uid()) and b.to_id = author) or (b.from_id = author and b.to_id = (select auth.uid())))
 $$;
 
+-- 契約中か、登録から1か月（日本時間の日付で数える）の無料期間中か
 create function is_premium(member uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.subscriptions where member_id = member and current_period_end > now())
+    or exists (select 1 from public.accounts where id = member
+      and (now() at time zone 'Asia/Tokyo')::date < (created_at at time zone 'Asia/Tokyo')::date + interval '1 month')
 $$;
 
 -- 写真付きの投稿を数え、無料の上限を超えたら止める

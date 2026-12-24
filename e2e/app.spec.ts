@@ -42,6 +42,10 @@ test("会員登録から年齢確認、プロフィール登録を経て、話�
   await page.getByRole("button", { name: "登録してはじめる" }).click();
   await expect(page).toHaveURL(/topics/);
   await expect(page.getByRole("heading", { name: "今日は、何を話しますか？" })).toBeVisible();
+  await expect(page.getByTestId("quota")).toHaveCount(0);
+  await page.goto("/premium");
+  await expect(page.getByTestId("plan-status")).toContainText("プレミアムを無料で体験中です");
+  await expect(page.getByRole("button", { name: /申し込み/ })).toHaveCount(0);
 });
 
 test("話題を選ぶと1対1で話せて、返信が届く。連絡先は送れない", async ({ page }) => {
