@@ -1,13 +1,13 @@
 "use client";
 
-import { Camera, Check } from "lucide-react";
+import { Check } from "lucide-react";
 import { useState } from "react";
 import { AVATAR_IDS, MAX_BIO, MAX_NICKNAME, MAX_TOPICS, TOPICS, TOPIC_IDS, type TopicId } from "@/lib/constants";
 import { getRepository } from "@/lib/data";
-import { toIconPhoto } from "@/lib/photo-file";
 import type { Account, ProfileInput } from "@/lib/types";
 import { errorMessage } from "@/lib/use-query";
 import { Avatar } from "./avatar";
+import { PhotoButton } from "./photo-button";
 import { Button, ErrorText, Field } from "./ui";
 
 export function ProfileForm({ me, submitLabel, onSaved }: { me: Account; submitLabel: string; onSaved: () => void }) {
@@ -17,18 +17,6 @@ export function ProfileForm({ me, submitLabel, onSaved }: { me: Account; submitL
   const toggle = (topic: TopicId) => {
     if (form.topics.includes(topic)) set({ topics: form.topics.filter((t) => t !== topic) });
     else if (form.topics.length < MAX_TOPICS) set({ topics: [...form.topics, topic] });
-  };
-
-  const choosePhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    try {
-      set({ photo: await toIconPhoto(file) });
-      setError("");
-    } catch (err) {
-      setError(errorMessage(err));
-    }
   };
 
   return (
@@ -49,7 +37,7 @@ export function ProfileForm({ me, submitLabel, onSaved }: { me: Account; submitL
         <div className="my-3 flex items-center gap-4">
           <Avatar id={form.avatar ?? "cloud"} photo={form.photo} className="size-20" />
           <div className="flex flex-1 flex-col items-start">
-            <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-line px-5 text-sm font-bold has-focus-visible:outline-2 has-focus-visible:outline-violet"><Camera className="size-4 text-violet" />写真を選ぶ<input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={choosePhoto} /></label>
+            <PhotoButton kind="icon" onPhoto={(photo) => set({ photo })} onError={setError} />
             {form.photo && <button type="button" onClick={() => set({ photo: null })} className="min-h-11 px-5 text-sm text-ink-soft underline">写真を外す</button>}
           </div>
         </div>

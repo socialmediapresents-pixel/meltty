@@ -160,7 +160,7 @@ test("会員は管理画面を開けず、画面は横にはみ出さない", as
   await page.getByRole("button", { name: "ログアウト" }).click();
   await expect(page).toHaveURL(/login/);
   await login(page, "管理者");
-  for (const path of ["/admin", "/admin/members", "/admin/reports", "/admin/ads"]) {
+  for (const path of ["/admin", "/admin/members", "/admin/photos", "/admin/reports", "/admin/ads"]) {
     await page.goto(path);
     await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
     await noOverflow();
@@ -180,6 +180,8 @@ test("アイコンに写真を選ぶと確認中になり、管理画面で許�
   await login(page, "管理者");
   await page.getByRole("link", { name: /確認待ちの写真が1件/ }).click();
   await page.getByRole("button", { name: "許可" }).click();
+  await expect(page.getByText("確認待ちの写真はありません。")).toBeVisible();
+  await page.getByRole("link", { name: "会員", exact: true }).click();
   await expect(page.getByRole("button", { name: "公開中の写真を消す" })).toHaveCount(1);
   await page.getByRole("button", { name: "ログアウト" }).click();
   await expect(page).toHaveURL(/login/);
@@ -234,4 +236,39 @@ test("掲示板の投稿を通報すると、管理者がその投稿だけを�
   await expect(page.getByText("豚汁とおにぎりです。")).toBeVisible();
   await page.getByRole("button", { name: "投稿だけを消す" }).click();
   await expect(page.getByText("投稿を消しました")).toBeVisible();
+});
+
+test("スレッドに写真を付けると、許可されるまでほかの会員には見えない", async ({ page }) => {
+  const switchTo = async (label: "会員A" | "会員B" | "管理者") => {
+    if (label !== "会員B") await page.goto("/me");
+    await page.getByRole("button", { name: "ログアウト" }).click();
+    await expect(page).toHaveURL(/login/);
+    await login(page, label);
+  };
+  await login(page, "会員A");
+  await page.goto("/board");
+  await page.getByRole("button", { name: "スレッドを作る" }).click();
+  await page.getByLabel("題名").fill("写真つきのスレッド");
+  await page.getByLabel("本文").fill("どうぞ");
+  await page.getByLabel("写真を選ぶ").setInputFiles("public/icon-512.png");
+  await expect(page.getByRole("img", { name: "選んだ写真" })).toBeVisible();
+  await page.getByRole("button", { name: "作る", exact: true }).click();
+  await expect(page.getByText("写真は確認中です。")).toBeVisible();
+  const thread = page.url();
+
+  await switchTo("管理者");
+  await page.getByRole("link", { name: "写真", exact: true }).click();
+  await expect(page.getByTestId("pending-photo")).toContainText("写真つきのスレッド");
+  await switchTo("会員B");
+  await page.goto(thread);
+  await expect(page.getByRole("heading", { name: "写真つきのスレッド" })).toBeVisible();
+  await expect(page.getByRole("img", { name: "スレッドの写真" })).toHaveCount(0);
+
+  await switchTo("管理者");
+  await page.getByRole("link", { name: "写真", exact: true }).click();
+  await page.getByRole("button", { name: "許可" }).click();
+  await expect(page.getByText("確認待ちの写真はありません。")).toBeVisible();
+  await switchTo("会員B");
+  await page.goto(thread);
+  await expect(page.getByRole("img", { name: "スレッドの写真" })).toBeVisible();
 });

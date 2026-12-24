@@ -8,7 +8,7 @@ import { getRepository } from "@/lib/data";
 import { nextStep } from "@/lib/next-step";
 import { useQuery } from "@/lib/use-query";
 
-const TABS = [["/admin", "概要"], ["/admin/members", "会員"], ["/admin/reports", "通報"], ["/admin/ads", "広告"]] as const;
+const TABS = [["/admin", "概要"], ["/admin/members", "会員"], ["/admin/photos", "写真"], ["/admin/reports", "通報"], ["/admin/ads", "広告"]] as const;
 
 /** 表示の出し分け。データの権限確認は保存先（リポジトリ）側でも行う */
 export default function AdminLayout({ children }: { children: React.ReactNode }) {

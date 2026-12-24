@@ -108,6 +108,8 @@ create table threads (
   title text not null check (char_length(btrim(title)) between 1 and 40 and not has_contact(title) and not has_solicitation(title)),
   body text not null check (char_length(btrim(body)) between 1 and 500 and not has_contact(body) and not has_solicitation(body)),
   author_id uuid not null references accounts (id) on delete cascade,
+  photo_path text check (char_length(photo_path) <= 200),
+  photo_approved boolean not null default false,
   reply_count integer not null default 0,
   created_at timestamptz not null default now(),
   last_at timestamptz not null default now()
@@ -216,9 +218,10 @@ $$;
 
 -- 掲示板の一覧。sort は popular / newest / favorite
 create function list_threads(sort text, search text default '', batch integer default 30)
-returns table (id uuid, topic text, title text, reply_count integer, last_at timestamptz, created_at timestamptz, favorite boolean)
+returns table (id uuid, topic text, title text, reply_count integer, last_at timestamptz, created_at timestamptz, favorite boolean, photo_path text)
 language sql stable security definer set search_path = '' as $$
-  select t.id, t.topic, t.title, t.reply_count, t.last_at, t.created_at, f.member_id is not null
+  select t.id, t.topic, t.title, t.reply_count, t.last_at, t.created_at, f.member_id is not null,
+    case when t.photo_approved or t.author_id = (select auth.uid()) then t.photo_path end
   from public.threads t
   left join public.favorites f on f.thread_id = t.id and f.member_id = (select auth.uid())
   where (sort <> 'favorite' or f.member_id is not null)
@@ -226,6 +229,31 @@ language sql stable security definer set search_path = '' as $$
     and public.can_see(t.author_id)
   order by case when sort = 'popular' then t.reply_count end desc nulls last, t.created_at desc
   limit least(greatest(batch, 1), 50)
+$$;
+
+-- スレッドの写真。許可前は、作った本人と運営だけに返す
+create function thread_photo(target_thread uuid) returns text
+language sql stable security definer set search_path = '' as $$
+  select photo_path from public.threads
+  where id = target_thread and (public.is_admin() or (public.can_see(author_id) and (photo_approved or author_id = (select auth.uid()))))
+$$;
+
+create function review_thread_photo(target_thread uuid, seen_path text, approve boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_admin() then raise exception 'not allowed' using errcode = '42501'; end if;
+  if approve then update public.threads set photo_approved = true where id = target_thread and photo_path = seen_path;
+  else update public.threads set photo_path = null where id = target_thread and photo_path = seen_path;
+  end if;
+end $$;
+
+-- 運営の確認を待っている写真
+create function pending_photos() returns table (kind text, id uuid, photo_path text, nickname text, title text)
+language sql stable security definer set search_path = '' as $$
+  select 'icon', p.id, p.photo_path, p.nickname, '' from public.profiles p where p.photo_path is not null and not p.photo_approved and public.is_admin()
+  union all
+  select 'thread', t.id, t.photo_path, p.nickname, t.title from public.threads t join public.profiles p on p.id = t.author_id
+  where t.photo_path is not null and not t.photo_approved and public.is_admin()
 $$;
 
 -- スレッドを書いた人と返信した人の、表示してよい情報
@@ -409,14 +437,16 @@ alter table ad_daily_stats enable row level security;
 -- 既定の権限をいったん外し、必要なものだけ与える
 revoke all on all tables in schema public from anon, authenticated;
 revoke execute on all functions in schema public from public, anon, authenticated;
-grant execute on function is_admin, is_verified_member, plain_text, has_contact, has_solicitation, can_see, list_threads, thread_authors, can_chat, start_talk, leave_queue, end_talk, mark_read, talk_partners, review_photo, withdraw, record_ad_event to authenticated;
+grant execute on function is_admin, is_verified_member, plain_text, has_contact, has_solicitation, can_see, list_threads, thread_photo, thread_authors, review_thread_photo, pending_photos, can_chat, start_talk, leave_queue, end_talk, mark_read, talk_partners, review_photo, withdraw, record_ad_event to authenticated;
 
-grant select on accounts, profiles, talk_queue, talks, messages, blocks, threads, posts, favorites, reports, ads, ad_daily_stats to authenticated;
+grant select on accounts, profiles, talk_queue, talks, messages, blocks, posts, favorites, reports, ads, ad_daily_stats to authenticated;
+-- 許可前の写真の場所が漏れないよう、threads の photo_path は直接読ませない
+grant select (id, topic, title, body, author_id, reply_count, created_at, last_at) on threads to authenticated;
 grant update (status) on accounts to authenticated;
 grant insert (id, nickname, avatar, photo_path, bio, topics), update (nickname, avatar, photo_path, bio, topics) on profiles to authenticated;
 grant insert (talk_id, sender_id, body) on messages to authenticated;
 grant insert (from_id, to_id), delete on blocks to authenticated;
-grant insert (topic, title, body, author_id), delete on threads to authenticated;
+grant insert (topic, title, body, photo_path, author_id), delete on threads to authenticated;
 grant insert (thread_id, author_id, body), delete on posts to authenticated;
 grant insert (member_id, thread_id), delete on favorites to authenticated;
 grant insert (reporter_id, target_id, reason, detail, thread_id, post_id, quote), update (status) on reports to authenticated;

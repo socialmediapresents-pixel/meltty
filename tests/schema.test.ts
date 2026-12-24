@@ -121,14 +121,27 @@ describe("Supabase 用スキーマ", () => {
     expect(await as(KEN, "select * from thread_authors($1)", [ids[0]])).toHaveLength(2);
     expect(await as(MINOR, "select * from list_threads('newest')")).toHaveLength(0);
 
+    const seen = async (who: string) => (await as<{ p: string | null }>(who, "select thread_photo($1) p", [photoId]))[0]!.p;
+    const [{ id: photoId }] = await as<{ id: string }>(KEN, "insert into threads (topic, title, body, author_id, photo_path) values ('pet', '写真つき', 'どうぞ', $1, 'c.jpg') returning id", [KEN]) as [{ id: string }];
+    expect([await seen(KEN), await seen(TARO), await seen(ADMIN)]).toEqual(["c.jpg", null, "c.jpg"]);
+    await expect(as(TARO, "select photo_path from threads")).rejects.toThrow("permission denied");
+    await expect(as(TARO, "select review_thread_photo($1, 'c.jpg', true)", [photoId])).rejects.toThrow("not allowed");
+    expect(await as(TARO, "select * from pending_photos()")).toHaveLength(0);
+    expect(await as(ADMIN, "select * from pending_photos() where kind = 'thread'")).toMatchObject([{ id: photoId, title: "写真つき" }]);
+    await as(ADMIN, "select review_thread_photo($1, 'c.jpg', true)", [photoId]);
+    expect(await seen(TARO)).toBe("c.jpg");
+    expect((await as(TARO, "select * from list_threads('newest', '写真つき')"))[0]).toMatchObject({ photo_path: "c.jpg" });
+
+    await as(TARO, "delete from threads where id = $1", [photoId]);
+    expect(await seen(KEN)).toBe("c.jpg");
     await as(KEN, "delete from threads");
     await as(KEN, "delete from posts");
     expect((await as(TARO, "select * from list_threads('popular')"))[0]).toMatchObject({ reply_count: 1 });
     await as(KEN, "insert into blocks (from_id, to_id) values ($1, $2)", [KEN, TARO]);
-    expect(await as(KEN, "select * from threads")).toHaveLength(0);
+    expect(await as(KEN, "select id from threads")).toHaveLength(0);
     await expect(post(KEN, "見えないはず")).rejects.toThrow();
     await as(ADMIN, "delete from threads where id = $1", [ids[0]]);
-    expect(await as(TARO, "select * from threads")).toHaveLength(BOARD_OK.length - 1);
+    expect(await as(TARO, "select id from threads")).toHaveLength(BOARD_OK.length - 1);
   });
 
   it("年齢確認前の人は何もできず、自分で確認済みにもできない", async () => {

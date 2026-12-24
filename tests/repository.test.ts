@@ -88,17 +88,18 @@ describe("アイコンの写真", () => {
     };
     await expect(repo.saveProfile({ ...PROFILE, photo: "https://example.com/a.jpg" })).rejects.toThrow("写真");
     await repo.saveProfile({ ...PROFILE, photo: PHOTO });
-    await expect(repo.reviewPhoto(ken, true)).rejects.toThrow("管理者だけ");
+    await expect(repo.reviewPhoto("icon", ken, true)).rejects.toThrow("管理者だけ");
     expect(await seen()).toBeNull();
     await login("admin");
-    expect((await repo.listMembers({ text: ken, status: "all", page: 0 })).rows[0]).toMatchObject({ photo: null, pendingPhoto: PHOTO });
-    await repo.reviewPhoto(ken, true);
+    expect((await repo.listMembers({ text: ken, status: "all", page: 0 })).rows[0]).toMatchObject({ photo: null });
+    expect(await repo.listPendingPhotos()).toMatchObject([{ kind: "icon", id: ken, photo: PHOTO }]);
+    await repo.reviewPhoto("icon", ken, true);
     expect(await seen()).toBe(PHOTO);
     await login("ken");
     await repo.saveProfile({ ...PROFILE, photo: `${PHOTO}BBBB` });
     expect(await seen()).toBeNull();
     await login("admin");
-    await repo.reviewPhoto(ken, false);
+    await repo.reviewPhoto("icon", ken, false);
     await login("ken");
     expect((await repo.getMe())!.photo).toBeNull();
   });
@@ -175,7 +176,7 @@ describe("トーク", () => {
 });
 
 describe("掲示板", () => {
-  const input = { topic: "food" as const, title: "好きなおにぎりの具", body: "教えてください" };
+  const input = { topic: "food" as const, title: "好きなおにぎりの具", body: "教えてください", photo: null };
   const titles = async (sort: "popular" | "newest" | "favorite", text = "") => (await repo.listThreads(sort, text)).map((t) => t.thread.title);
 
   it("並べ替え、検索、お気に入りができる", async () => {
@@ -198,6 +199,30 @@ describe("掲示板", () => {
     await expect(repo.addPost("thread-1", "090-1234-5678")).rejects.toThrow("連絡先");
     for (let i = 0; i < 5; i++) await repo.createThread(input);
     await expect(repo.createThread(input)).rejects.toThrow("1日5個まで");
+  });
+
+  it("スレッドの写真は、運営が許可するまで本人にしか見えない", async () => {
+    const photo = "data:image/jpeg;base64,CCCC";
+    await login("demo-a");
+    await expect(repo.createThread({ ...input, photo: "data:image/svg+xml;base64,AAAA" })).rejects.toThrow("写真");
+    const id = await repo.createThread({ ...input, photo });
+    expect((await repo.getThread(id))!.thread).toMatchObject({ photo, photoApproved: false });
+    await expect(repo.listPendingPhotos()).rejects.toThrow("管理者だけ");
+    await expect(repo.reviewPhoto("thread", id, true)).rejects.toThrow("管理者だけ");
+    const seen = async () => {
+      await login("demo-b");
+      const listed = (await repo.listThreads("newest", "")).find((t) => t.thread.id === id)!.thread.photo;
+      expect((await repo.getThread(id))!.thread.photo).toBe(listed);
+      return listed;
+    };
+    expect(await seen()).toBeNull();
+    await login("admin");
+    await repo.reviewPhoto("thread", id, true);
+    expect(await repo.listPendingPhotos()).toEqual([]);
+    expect(await seen()).toBe(photo);
+    await login("admin");
+    await repo.reviewPhoto("thread", id, false);
+    expect(await seen()).toBeNull();
   });
 
   it("自分の投稿だけを消せる。スレッドを消すと返信も消える", async () => {
@@ -276,7 +301,7 @@ describe("通報・ブロック・退会", () => {
     const { talk } = await repo.startTalk("movie");
     const target = (await repo.getTalk(talk.id))!.partner.id;
     await repo.sendMessage(talk.id, "こんにちは");
-    await repo.createThread({ topic: "chat", title: "消えるはず", body: "a" });
+    await repo.createThread({ topic: "chat", title: "消えるはず", body: "a", photo: null });
     await repo.addPost("thread-1", "これも消える");
     await repo.toggleFavorite("thread-1");
     await repo.report(target, "other", "");

@@ -6,13 +6,13 @@ import {
 import { findContact, findSplitPhone, isSolicitation } from "../contact-guard";
 import { ageOn, dateKey, isDateKey } from "../date";
 import { hash } from "../hash";
-import { isPhotoData } from "../photo-file";
+import { isPhotoData, type PhotoKind } from "../photo-file";
 import { createSeedAds, createSeedStats } from "../seed/ads";
 import { createSeedBoard } from "../seed/board";
 import { createSeedMembers, type SeedMember } from "../seed/members";
 import type {
   Account, Ad, AdDailyStat, AdInput, AdPlacement, Block, MemberRow, MemberStatus, Message, ProfileInput,
-  Post, PostRef, PublicProfile, Report, ReportReason, ReportView, Talk, TalkDetail, TalkSummary, Thread, ThreadDetail,
+  PendingPhoto, Post, PostRef, PublicProfile, Report, ReportReason, ReportView, Talk, TalkDetail, TalkSummary, Thread, ThreadDetail,
   ThreadInput, ThreadSort, ThreadSummary,
 } from "../types";
 import { AppError, type AdminOverview, type KoiroRepository, type MemberQuery, type SignUpInput, type StartedTalk } from "./repository";
@@ -277,7 +277,7 @@ export class LocalRepository implements KoiroRepository {
     const nickname = this.checkNickname(input.nickname);
     const bio = input.bio.trim();
     if (!input.avatar || !Object.hasOwn(AVATARS, input.avatar)) throw new AppError("アイコンを選んでください。");
-    if (input.photo && !isPhotoData(input.photo)) throw new AppError("この写真は使えません。別の写真を選んでください。");
+    if (input.photo && !isPhotoData(input.photo, "icon")) throw new AppError("この写真は使えません。別の写真を選んでください。");
     if (bio.length > MAX_BIO) throw new AppError(`ひとことは${MAX_BIO}文字以内で入力してください。`);
     rejectContact(findContact(bio));
     if (input.topics.length > MAX_TOPICS || !input.topics.every(isTopic)) throw new AppError(`好きな話題は${MAX_TOPICS}個まで選べます。`);
@@ -421,9 +421,11 @@ export class LocalRepository implements KoiroRepository {
       const by = this.profileOf(db, post.authorId);
       return by ? [{ post, author: by, mine: post.authorId === me.id }] : [];
     });
+    const mine = author.id === me.id;
+    const photo = thread.photo && (mine || thread.photoApproved) ? thread.photo : null;
     return {
-      thread, author, posts, replies: posts.length, lastAt: posts.at(-1)?.post.at ?? thread.createdAt,
-      favorite: thread.favoritedBy.includes(me.id), mine: author.id === me.id,
+      thread: { ...thread, photo }, author, posts, replies: posts.length, lastAt: posts.at(-1)?.post.at ?? thread.createdAt,
+      favorite: thread.favoritedBy.includes(me.id), mine,
     };
   }
 
@@ -459,13 +461,14 @@ export class LocalRepository implements KoiroRepository {
     if (!body || body.length > MAX_MESSAGE) throw new AppError(`本文は1〜${MAX_MESSAGE}文字で入力してください。`);
     checkBoardText(title);
     checkBoardText(body);
+    if (input.photo && !isPhotoData(input.photo, "thread")) throw new AppError("この写真は使えません。別の写真を選んでください。");
     const thread = this.write((db) => {
       const me = this.memberOf(db);
       const today = dateKey(this.now());
       if (db.threads.filter((t) => t.authorId === me.id && dateKey(new Date(t.createdAt)) === today).length >= MAX_THREADS_PER_DAY) {
         throw new AppError(`スレッドを作れるのは1日${MAX_THREADS_PER_DAY}個までです。`);
       }
-      const created: Thread = { id: newId(), topic: input.topic, title, body, authorId: me.id, createdAt: this.now().toISOString(), favoritedBy: [] };
+      const created: Thread = { id: newId(), topic: input.topic, title, body, photo: input.photo, photoApproved: false, authorId: me.id, createdAt: this.now().toISOString(), favoritedBy: [] };
       db.threads.push(created);
       return created;
     });
@@ -597,7 +600,7 @@ export class LocalRepository implements KoiroRepository {
     const months = [...new Set([...db.adStats.map((s) => s.date.slice(0, 7)), month])].sort().reverse();
     return {
       members: people.length,
-      pendingPhotos: db.accounts.filter((a) => a.role === "member" && a.photo && !a.photoApproved).length,
+      pendingPhotos: this.pendingPhotos(db).length,
       activeMembers: people.filter((p) => this.statusOf(db, p.id) === "active").length,
       newThisMonth: people.filter((p) => dateKey(new Date(p.createdAt)).startsWith(month)).length,
       talks: db.talks.filter((t) => !t.closedAt).length,
@@ -627,7 +630,6 @@ export class LocalRepository implements KoiroRepository {
         status: this.statusOf(db, m.id),
         createdAt: m.createdAt,
         isDemoAccount: accountIds.has(m.id),
-        pendingPhoto: "photo" in m && !m.photoApproved ? (m.photo ?? null) : null,
         reportCount: db.reports.filter((r) => r.targetId === m.id).length,
       }),
     );
@@ -651,13 +653,25 @@ export class LocalRepository implements KoiroRepository {
     });
   }
 
-  async reviewPhoto(memberId: string, approve: boolean) {
+  private pendingPhotos(db: Db): PendingPhoto[] {
+    const icons = db.accounts.flatMap((a) => (a.role === "member" && a.photo && !a.photoApproved ? [{ kind: "icon" as const, id: a.id, photo: a.photo, nickname: a.nickname, title: "" }] : []));
+    const threads = db.threads.flatMap((t) => (t.photo && !t.photoApproved ? [{ kind: "thread" as const, id: t.id, photo: t.photo, nickname: this.profileOf(db, t.authorId)?.nickname ?? "", title: t.title }] : []));
+    return [...icons, ...threads];
+  }
+
+  async listPendingPhotos() {
+    const db = this.read();
+    this.requireAdmin(db);
+    return this.pendingPhotos(db);
+  }
+
+  async reviewPhoto(kind: PhotoKind, id: string, approve: boolean) {
     this.write((db) => {
       this.requireAdmin(db);
-      const account = db.accounts.find((a) => a.id === memberId);
-      if (!account?.photo) throw new AppError("写真が見つかりません。");
-      account.photoApproved = approve;
-      if (!approve) account.photo = null;
+      const target = kind === "icon" ? db.accounts.find((a) => a.id === id) : db.threads.find((t) => t.id === id);
+      if (!target?.photo) throw new AppError("写真が見つかりません。");
+      target.photoApproved = approve;
+      if (!approve) target.photo = null;
     });
   }
 

@@ -1,8 +1,9 @@
 import type { AdPerformance, RevenueReport } from "../ads";
 import type { TopicId } from "../constants";
+import type { PhotoKind } from "../photo-file";
 import type {
   Account, Ad, AdInput, AdPlacement, MemberRow, MemberStatus, ProfileInput, PublicProfile,
-  PostRef, ReportReason, ReportView, Talk, TalkDetail, TalkSummary, ThreadDetail, ThreadInput, ThreadSort, ThreadSummary,
+  PendingPhoto, PostRef, ReportReason, ReportView, Talk, TalkDetail, TalkSummary, ThreadDetail, ThreadInput, ThreadSort, ThreadSummary,
 } from "../types";
 
 /** 画面にそのまま表示できる日本語メッセージを持つエラー */
@@ -83,8 +84,9 @@ export interface KoiroRepository {
   getOverview(): Promise<AdminOverview>;
   listMembers(query: MemberQuery): Promise<{ rows: MemberRow[]; total: number; pageSize: number }>;
   setMemberStatus(memberId: string, status: MemberStatus): Promise<void>;
+  listPendingPhotos(): Promise<PendingPhoto[]>;
   /** 写真を許可するか、消す */
-  reviewPhoto(memberId: string, approve: boolean): Promise<void>;
+  reviewPhoto(kind: PhotoKind, id: string, approve: boolean): Promise<void>;
   listReports(): Promise<ReportView[]>;
   resolveReport(reportId: string, result: "suspended" | "removed" | "dismissed"): Promise<void>;
   listAds(): Promise<AdPerformance[]>;

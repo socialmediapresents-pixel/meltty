@@ -19,7 +19,7 @@ export function createSeedBoard(now: Date): { threads: Thread[]; posts: Post[] }
   const threads = THREADS.map(([topic, title, body, age, replies], i): Thread => {
     const id = `thread-${i + 1}`;
     replies.forEach((text, n) => posts.push({ id: `post-${i + 1}-${n + 1}`, threadId: id, authorId: `seed-${100 + i * TOPIC_IDS.length + n}`, body: text, at: at(Math.round((age * (replies.length - n)) / (replies.length + 1))) }));
-    return { id, topic, title, body, authorId: `seed-${60 + i}`, createdAt: at(age), favoritedBy: [] };
+    return { id, topic, title, body, photo: null, photoApproved: false, authorId: `seed-${60 + i}`, createdAt: at(age), favoritedBy: [] };
   });
   return { threads, posts };
 }

@@ -69,6 +69,12 @@ export default function ThreadPage() {
       </header>
       <div className="flex-1 overflow-y-auto px-4 pt-4 pb-6">
         <h1 className="text-xl leading-snug font-bold">{thread.title}</h1>
+        {thread.photo && (
+          <figure className="mt-3">
+            <div role="img" aria-label="スレッドの写真" className="aspect-4/3 w-full rounded-2xl bg-lilac bg-cover bg-center" style={{ backgroundImage: `url("${thread.photo}")` }} />
+            {!thread.photoApproved && <figcaption className="mt-1.5 text-xs text-ink-soft">写真は確認中です。いまはあなたにだけ見えています。</figcaption>}
+          </figure>
+        )}
         <ol className="mt-2 divide-y divide-line" aria-live="polite">
           {entries.map((entry, i) => (
             <li key={entry.ref.postId ?? "first"} className="flex gap-3 py-3.5" data-testid="post">

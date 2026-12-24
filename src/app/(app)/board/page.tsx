@@ -4,6 +4,7 @@ import { MessagesSquare, Plus, Search, Star } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { PhotoButton } from "@/components/photo-button";
 import { Sheet } from "@/components/sheet";
 import { TopicIcon } from "@/components/topic-icon";
 import { Button, ErrorText, Field, Loading } from "@/components/ui";
@@ -46,10 +47,10 @@ function ThreadRow({ item: { thread, replies, lastAt, favorite } }: { item: Thre
   return (
     <li className="flex items-center gap-1 py-3" data-testid="thread">
       <Link href={`/board/${thread.id}`} className="flex min-w-0 flex-1 items-center gap-3">
-        <span className="flex h-17 w-22 shrink-0 flex-col items-center justify-center gap-1 rounded-xl bg-linear-to-br from-[#fbdbe9] to-[#ddd0fb] text-violet"><TopicIcon topic={thread.topic} className="size-6" /><span className="text-[11px] font-bold text-ink">{TOPICS[thread.topic].label}</span></span>
+        {thread.photo ? <span role="img" aria-label="スレッドの写真" className="h-17 w-22 shrink-0 rounded-xl bg-lilac bg-cover bg-center" style={{ backgroundImage: `url("${thread.photo}")` }} /> : <span className="flex h-17 w-22 shrink-0 flex-col items-center justify-center gap-1 rounded-xl bg-linear-to-br from-[#fbdbe9] to-[#ddd0fb] text-violet"><TopicIcon topic={thread.topic} className="size-6" /><span className="text-[11px] font-bold text-ink">{TOPICS[thread.topic].label}</span></span>}
         <span className="min-w-0 flex-1">
           <span className="line-clamp-2 text-[15px] leading-snug font-bold">{thread.title}</span>
-          <span className="mt-1.5 flex items-center gap-3 text-xs text-ink-soft"><span className="flex items-center gap-1"><MessagesSquare aria-hidden className="size-3.5" /><span className="sr-only">返信</span>{replies}</span><time>{formatAgo(lastAt, new Date())}</time></span>
+          <span className="mt-1.5 flex items-center gap-3 text-xs text-ink-soft">{thread.photo && <span className="truncate">{TOPICS[thread.topic].label}</span>}<span className="flex items-center gap-1"><MessagesSquare aria-hidden className="size-3.5" /><span className="sr-only">返信</span>{replies}</span><time className="shrink-0">{formatAgo(lastAt, new Date())}</time></span>
         </span>
       </Link>
       <button type="button" aria-label="お気に入り" aria-pressed={favorite} onClick={() => getRepository().toggleFavorite(thread.id)} className="grid size-11 shrink-0 place-items-center text-violet"><Star className="size-5" fill={favorite ? "currentColor" : "none"} /></button>
@@ -59,7 +60,7 @@ function ThreadRow({ item: { thread, replies, lastAt, favorite } }: { item: Thre
 
 function CreateThread({ onClose }: { onClose: () => void }) {
   const router = useRouter();
-  const [form, setForm] = useState({ topic: "chat" as TopicId, title: "", body: "" });
+  const [form, setForm] = useState({ topic: "chat" as TopicId, title: "", body: "", photo: null as string | null });
   const [error, setError] = useState("");
   return (
     <Sheet title="スレッドを作る" onClose={onClose}>
@@ -67,6 +68,13 @@ function CreateThread({ onClose }: { onClose: () => void }) {
         <Field label="話題"><select className="field" value={form.topic} onChange={(e) => setForm({ ...form, topic: e.target.value as TopicId })}>{TOPIC_IDS.map((id) => <option key={id} value={id}>{TOPICS[id].label}</option>)}</select></Field>
         <Field label="題名" hint={`${form.title.length} / ${MAX_THREAD_TITLE}文字`}><input className="field" required maxLength={MAX_THREAD_TITLE} value={form.title} placeholder="例：好きなおにぎりの具は？" onChange={(e) => setForm({ ...form, title: e.target.value })} /></Field>
         <Field label="本文"><textarea className="field h-auto py-3 leading-relaxed" rows={4} required maxLength={MAX_MESSAGE} value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} /></Field>
+        <div>
+          <p className="mb-1.5 text-sm font-bold">写真（任意）</p>
+          {form.photo && <div role="img" aria-label="選んだ写真" className="mb-2 aspect-4/3 w-full rounded-2xl bg-cover bg-center" style={{ backgroundImage: `url("${form.photo}")` }} />}
+          <PhotoButton kind="thread" onPhoto={(photo) => setForm((prev) => ({ ...prev, photo }))} onError={setError} />
+          {form.photo && <button type="button" onClick={() => setForm({ ...form, photo: null })} className="min-h-11 px-4 text-sm text-ink-soft underline">写真を外す</button>}
+          <p className="mt-1.5 text-xs leading-relaxed text-ink-soft">運営が確認するまで、写真はほかの人に見えません。人の顔や体、QRコード、連絡先が写った写真は使えません。</p>
+        </div>
         <p className="text-xs leading-relaxed text-ink-soft">会員全員が読めます。恋人や会う相手の募集、連絡先、個人が分かることは書けません。</p>
         <ErrorText>{error}</ErrorText>
         <Button type="submit" className="w-full">作る</Button>

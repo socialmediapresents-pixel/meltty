@@ -1,4 +1,5 @@
 import type { AvatarId, TopicId } from "./constants";
+import type { PhotoKind } from "./photo-file";
 
 export type MemberStatus = "active" | "suspended";
 
@@ -74,6 +75,10 @@ export interface Thread {
   topic: TopicId;
   title: string;
   body: string;
+  /** 添えた写真。なければ null */
+  photo: string | null;
+  /** 運営が写真を確認したか */
+  photoApproved: boolean;
   authorId: string;
   createdAt: string;
   favoritedBy: string[];
@@ -100,9 +105,11 @@ export interface ThreadInput {
   topic: TopicId;
   title: string;
   body: string;
+  photo: string | null;
 }
 
 export interface ThreadSummary {
+  /** photo は、許可済みか自分のスレッドのときだけ入る */
   thread: Thread;
   author: PublicProfile;
   replies: number;
@@ -113,6 +120,16 @@ export interface ThreadSummary {
 
 export interface ThreadDetail extends ThreadSummary {
   posts: { post: Post; author: PublicProfile; mine: boolean }[];
+}
+
+/** 運営の確認を待っている写真。id は会員かスレッドの ID */
+export interface PendingPhoto {
+  kind: PhotoKind;
+  id: string;
+  photo: string;
+  nickname: string;
+  /** スレッドの題名。アイコンでは空 */
+  title: string;
 }
 
 export const REPORT_REASONS = {
@@ -194,7 +211,5 @@ export interface MemberRow extends PublicProfile {
   status: MemberStatus;
   createdAt: string;
   isDemoAccount: boolean;
-  /** 確認待ちの写真 */
-  pendingPhoto: string | null;
   reportCount: number;
 }
