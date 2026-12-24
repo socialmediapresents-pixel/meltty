@@ -115,18 +115,18 @@ test("3回目のトークの前に広告が1枚出て、表示とクリックが
   await expect(page.getByRole("main").getByRole("listitem")).toHaveCount(4);
 });
 
-test("管理画面で会員の停止、通報の対応、スポンサー広告の追加ができる", async ({ page }) => {
+test("管理画面で会員の凍結、通報の対応、スポンサー広告の追加ができる", async ({ page }) => {
   await login(page, "管理者");
   await expect(page.getByTestId("month-revenue")).toContainText("¥");
   await page.getByRole("link", { name: "会員", exact: true }).click();
   await page.getByLabel("会員をさがす").fill("seed-100");
   await expect(page.getByTestId("member-row")).toHaveCount(1);
-  await page.getByRole("button", { name: "停止" }).click();
-  await expect(page.getByTestId("member-row")).toContainText("停止中");
+  await page.getByRole("button", { name: "凍結", exact: true }).click();
+  await expect(page.getByTestId("member-row")).toContainText("凍結中");
 
   await page.getByRole("link", { name: "通報", exact: true }).click();
-  await page.getByRole("button", { name: "利用停止にする" }).first().click();
-  await expect(page.getByText("利用停止にしました")).toBeVisible();
+  await page.getByRole("button", { name: "永久凍結にする" }).first().click();
+  await expect(page.getByText("永久凍結にしました")).toBeVisible();
 
   await page.getByRole("link", { name: "広告", exact: true }).click();
   await page.getByRole("button", { name: "広告を追加" }).click();

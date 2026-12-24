@@ -34,7 +34,7 @@ export default function TopicsPage() {
           ))}
         </ul>
         <Link href="/topics/search" className="mt-3 flex min-h-17 items-center gap-3 rounded-2xl border border-line px-3.5 active:bg-lilac"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-lilac text-violet"><Search className="size-5" /></span><span className="flex-1"><span className="block text-[15px] font-bold">相手をさがす</span><span className="block text-xs text-ink-soft">都道府県と趣味から選べます</span></span><ChevronRight className="size-4 text-ink-soft" /></Link>
-        <p className="mt-5 flex items-start gap-3 rounded-2xl bg-mist p-4 text-sm leading-relaxed"><ShieldCheck className="mt-0.5 size-5 shrink-0 text-violet" /><span>お話はアプリの中だけです。連絡先の交換と、出会い目的の利用は禁止しています。</span></p>
+        <p className="mt-5 flex items-start gap-3 rounded-2xl bg-mist p-4 text-sm leading-relaxed"><ShieldCheck className="mt-0.5 size-5 shrink-0 text-violet" /><span>お話はアプリの中だけです。連絡先の交換と、出会い目的の利用、ビジネスなどの勧誘は禁止です。違反したアカウントは永久に凍結します。</span></p>
       </div>
       {searching && (
         <div role="status" className="fixed inset-0 z-20 grid place-items-center bg-white/90">

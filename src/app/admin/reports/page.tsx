@@ -6,7 +6,7 @@ import { formatDate, formatTime } from "@/lib/date";
 import { REPORT_REASONS } from "@/lib/types";
 import { useQuery } from "@/lib/use-query";
 
-const STATUS = { open: "未対応", suspended: "利用停止にしました", removed: "投稿を消しました", dismissed: "問題なしとしました" };
+const STATUS = { open: "未対応", suspended: "永久凍結にしました", removed: "投稿を消しました", dismissed: "問題なしとしました" };
 
 export default function AdminReports() {
   const { data: reports } = useQuery((repo) => repo.listReports());
@@ -23,7 +23,7 @@ export default function AdminReports() {
             <p className="mt-1 text-sm">対象：{r.targetName}（{r.targetId}）／ 通報者：{r.reporterName}</p>
             {r.post && <blockquote className="mt-3 rounded-xl bg-mist p-3 text-sm leading-relaxed whitespace-pre-wrap"><span className="mb-1 block text-xs text-ink-soft">掲示板の{r.post.postId ? "返信" : "スレッド"}</span>{r.post.quote}</blockquote>}
             {r.detail && <p className="mt-2 text-sm leading-relaxed whitespace-pre-wrap">{r.detail}</p>}
-            {r.status === "open" && <div className="mt-4 flex flex-wrap gap-2">{r.post && <Button compact className="basis-full" onClick={() => getRepository().resolveReport(r.id, "removed")}>投稿だけを消す</Button>}<Button variant="danger" compact className="flex-1" onClick={() => getRepository().resolveReport(r.id, "suspended")}>利用停止にする</Button><Button variant="secondary" compact className="flex-1" onClick={() => getRepository().resolveReport(r.id, "dismissed")}>問題なし</Button></div>}
+            {r.status === "open" && <div className="mt-4 flex flex-wrap gap-2">{r.post && <Button compact className="basis-full" onClick={() => getRepository().resolveReport(r.id, "removed")}>投稿だけを消す</Button>}<Button variant="danger" compact className="flex-1" onClick={() => getRepository().resolveReport(r.id, "suspended")}>永久凍結にする</Button><Button variant="secondary" compact className="flex-1" onClick={() => getRepository().resolveReport(r.id, "dismissed")}>問題なし</Button></div>}
           </li>
         ))}
       </ul>

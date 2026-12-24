@@ -25,7 +25,7 @@ const PAGE_SIZE = 20;
 interface Db {
   sessionId: string | null;
   accounts: Account[];
-  /** 管理者が利用停止にした架空会員 */
+  /** 管理者が凍結した架空会員 */
   suspendedSeedIds: string[];
   talks: Talk[];
   messages: Message[];
@@ -195,7 +195,7 @@ export class LocalRepository implements KoiroRepository {
   private accountOf(db: Db): Account {
     const me = db.accounts.find((a) => a.id === db.sessionId);
     if (!me) throw new AppError("ログインしてください。");
-    if (me.status === "suspended") throw new AppError("このアカウントは利用停止中です。");
+    if (me.status === "suspended") throw new AppError("このアカウントは、規約違反のため永久に凍結されています。");
     return me;
   }
 
@@ -269,7 +269,7 @@ export class LocalRepository implements KoiroRepository {
     this.write((db) => {
       const account = db.accounts.find((a) => a.email === email.trim().toLowerCase());
       if (!account || password !== DEMO_PASSWORD) throw new AppError("メールアドレスまたはパスワードが違います。");
-      if (account.status === "suspended") throw new AppError("このアカウントは利用停止中です。");
+      if (account.status === "suspended") throw new AppError("このアカウントは、規約違反のため永久に凍結されています。");
       db.sessionId = account.id;
     });
   }
@@ -385,7 +385,7 @@ export class LocalRepository implements KoiroRepository {
     });
   }
 
-  /** これから話せる会員。本人、前に話した人、ブロックした・された人、停止中の人を除く */
+  /** これから話せる会員。本人、前に話した人、ブロックした・された人、凍結された人を除く */
   private newPartners(db: Db, me: Account) {
     const met = new Set(db.talks.filter((t) => t.memberIds.includes(me.id)).map((t) => partnerId(t, me.id)));
     const members = db.accounts.filter((a) => a.role === "member" && a.ageVerifiedAt && a.avatar);
@@ -488,7 +488,7 @@ export class LocalRepository implements KoiroRepository {
 
   // ---- 掲示板 ----
 
-  /** 利用停止の人と、ブロックした・された人の投稿は出さない */
+  /** 凍結された人と、ブロックした・された人の投稿は出さない */
   private canSee(db: Db, me: Account, authorId: string) {
     return this.statusOf(db, authorId) === "active" && !this.isBlocked(db, me.id, authorId);
   }
@@ -736,7 +736,7 @@ export class LocalRepository implements KoiroRepository {
 
   private applyStatus(db: Db, memberId: string, status: MemberStatus) {
     const account = db.accounts.find((a) => a.id === memberId);
-    if (account?.role === "admin") throw new AppError("管理者は利用停止にできません。");
+    if (account?.role === "admin") throw new AppError("管理者は凍結できません。");
     if (account) account.status = status;
     else {
       db.suspendedSeedIds = db.suspendedSeedIds.filter((id) => id !== memberId);

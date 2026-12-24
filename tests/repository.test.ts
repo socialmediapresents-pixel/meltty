@@ -461,7 +461,7 @@ describe("通報・ブロック・退会", () => {
   it("利用停止された本人はログインできない", async () => {
     await login("admin");
     await repo.setMemberStatus("demo-a", "suspended");
-    await expect(login("demo-a")).rejects.toThrow("利用停止中");
+    await expect(login("demo-a")).rejects.toThrow("永久に凍結");
   });
 
   it("退会すると本人のデータがすべて消え、ログインできなくなる", async () => {

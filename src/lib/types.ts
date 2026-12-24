@@ -153,7 +153,7 @@ export interface PendingPhoto {
 export const REPORT_REASONS = {
   dating: "出会い目的・会う約束の誘い",
   contact: "連絡先を聞く・送る",
-  money: "金銭の要求・勧誘",
+  money: "ビジネスなどの勧誘・金銭の要求",
   harassment: "暴言・嫌がらせ",
   sexual: "性的に不適切な内容",
   underage: "18歳未満の疑い",

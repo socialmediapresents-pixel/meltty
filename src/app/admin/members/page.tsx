@@ -19,7 +19,7 @@ export default function AdminMembers() {
       <h1 className="text-xl font-bold">会員</h1>
       <div className="flex gap-2">
         <input className="field min-w-0 flex-1" type="search" aria-label="会員をさがす" placeholder="名前・話題・ID" value={query.text} onChange={(e) => setQuery({ ...query, text: e.target.value, page: 0 })} />
-        <select className="field w-32 shrink-0" aria-label="状態" value={query.status} onChange={(e) => setQuery({ ...query, status: e.target.value as MemberStatus | "all", page: 0 })}><option value="all">すべて</option><option value="active">利用中</option><option value="suspended">停止中</option></select>
+        <select className="field w-32 shrink-0" aria-label="状態" value={query.status} onChange={(e) => setQuery({ ...query, status: e.target.value as MemberStatus | "all", page: 0 })}><option value="all">すべて</option><option value="active">利用中</option><option value="suspended">凍結中</option></select>
       </div>
       {!data ? <Loading /> : (
         <>
@@ -29,10 +29,10 @@ export default function AdminMembers() {
               <li key={m.id} className="flex flex-wrap items-center gap-3 py-3" data-testid="member-row">
                 <Avatar id={m.avatar} photo={m.photo} className="size-11" />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-bold">{m.nickname}{m.isDemoAccount && <span className="ml-2 rounded bg-lilac px-1.5 py-0.5 text-[11px] font-normal">ログイン可</span>}{m.status === "suspended" && <span className="ml-2 rounded bg-[#fdeeed] px-1.5 py-0.5 text-[11px] font-normal text-[#8f1d17]">停止中</span>}</p>
+                  <p className="truncate text-sm font-bold">{m.nickname}{m.isDemoAccount && <span className="ml-2 rounded bg-lilac px-1.5 py-0.5 text-[11px] font-normal">ログイン可</span>}{m.status === "suspended" && <span className="ml-2 rounded bg-[#fdeeed] px-1.5 py-0.5 text-[11px] font-normal text-[#8f1d17]">凍結中</span>}</p>
                   <p className="mt-0.5 text-xs leading-relaxed text-ink-soft">{m.topics.map((t) => TOPICS[t].label).join("・") || "話題未登録"}／<span className="inline-block">{formatDate(m.createdAt)}登録</span>{m.reportCount > 0 && `・通報${m.reportCount}件`}</p>
                 </div>
-                <Button variant="secondary" compact className="min-w-16 shrink-0" onClick={() => getRepository().setMemberStatus(m.id, m.status === "active" ? "suspended" : "active")}>{m.status === "active" ? "停止" : "再開"}</Button>
+                <Button variant="secondary" compact className="min-w-16 shrink-0" onClick={() => getRepository().setMemberStatus(m.id, m.status === "active" ? "suspended" : "active")}>{m.status === "active" ? "凍結" : "解除"}</Button>
                 {m.photo && <Button variant="quiet" compact className="basis-full" onClick={() => getRepository().reviewPhoto("icon", m.id, false)}>公開中の写真を消す</Button>}
               </li>
             ))}
