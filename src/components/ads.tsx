@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { getRepository } from "@/lib/data";
 import type { Ad, AdIcon } from "@/lib/types";
 import { useQuery } from "@/lib/use-query";
+import { detailPath } from "@/lib/paths";
 import { buttonClass } from "./ui";
 
 const ICONS: Record<AdIcon, LucideIcon> = { flower: Flower2, coffee: Coffee, film: Film, plane: Plane, shirt: Shirt, utensils: Utensils, gem: Gem, sparkles: Sparkles };
@@ -62,7 +63,7 @@ export function BannerAd() {
   if (!ad) return null;
   return (
     <div ref={ref} data-testid="banner-ad" className="shrink-0 border-t border-line bg-white">
-      <Link href={`/ad/${ad.id}`} onClick={() => recordClick(ad)} className="flex h-15 items-center gap-3 px-3">
+      <Link href={detailPath("ad", ad.id)} onClick={() => recordClick(ad)} className="flex h-15 items-center gap-3 px-3">
         <AdArt icon={ad.icon} className="size-11 rounded-lg" />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[13px] font-bold">{ad.title}</span>
@@ -82,7 +83,7 @@ export function SponsorAd({ slot }: { slot: number }) {
   if (!ad) return null;
   return (
     <div ref={ref} data-testid="sponsor-ad">
-      <Link href={`/ad/${ad.id}`} onClick={() => recordClick(ad)} className="flex items-center gap-4 rounded-2xl bg-mist p-3">
+      <Link href={detailPath("ad", ad.id)} onClick={() => recordClick(ad)} className="flex items-center gap-4 rounded-2xl bg-mist p-3">
         <AdArt icon={ad.icon} className="size-18 rounded-xl" iconClass="size-8" />
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5 text-[11px] text-ink-soft"><AdLabel>PR</AdLabel><span className="truncate">{ad.sponsor}</span></span>
@@ -104,7 +105,7 @@ export function TalkAdContent({ ad }: { ad: Ad }) {
         <p className="flex items-center gap-2 text-xs text-ink-soft"><AdLabel />{ad.sponsor}</p>
         <h3 className="mt-2 text-lg leading-snug font-bold">{ad.title}</h3>
         <p className="mt-1 text-sm leading-relaxed text-ink-soft">{ad.body}</p>
-        <Link href={`/ad/${ad.id}`} onClick={() => recordClick(ad)} className={buttonClass("secondary", "mt-3 w-full")}>{ad.cta}</Link>
+        <Link href={detailPath("ad", ad.id)} onClick={() => recordClick(ad)} className={buttonClass("secondary", "mt-3 w-full")}>{ad.cta}</Link>
       </div>
     </div>
   );

@@ -12,6 +12,7 @@ import { dateKey, formatAgo, formatDate, formatTime } from "@/lib/date";
 import { pushState } from "@/lib/push";
 import type { PublicProfile, RequestView, TalkSummary } from "@/lib/types";
 import { errorMessage, useQuery } from "@/lib/use-query";
+import { detailPath } from "@/lib/paths";
 
 export default function TalksPage() {
   const { data: talks } = useQuery((repo) => repo.listTalks());
@@ -90,7 +91,7 @@ function TalkRow({ item: { talk, partner, lastMessage, unread } }: { item: TalkS
   const isToday = dateKey(new Date(at)) === dateKey(new Date());
   return (
     <li>
-      <Link href={`/chat/${talk.id}`} className="flex items-center gap-3 py-3">
+      <Link href={detailPath("chat", talk.id)} className="flex items-center gap-3 py-3">
         <Avatar id={partner.avatar} photo={partner.photo} className="size-14" />
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline gap-2"><b className="truncate">{partner.nickname}</b><span className="shrink-0 text-xs text-ink-soft">{TOPICS[talk.topic].label}</span><time className="ml-auto shrink-0 text-xs text-ink-soft">{isToday ? formatTime(at) : formatDate(at)}</time></span>

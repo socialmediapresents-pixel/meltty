@@ -197,7 +197,18 @@ describe("本物のサーバー", () => {
     for (const endpoint of ["http://127.0.0.1/x", "https://example.com/x", "https://fcm.googleapis.com.example.com/x", "https://fcm.googleapis.com@example.com/x"]) await expect(a.repo.savePush({ ...device, endpoint })).rejects.toThrow("この端末");
     await s.repo.removePush(device.endpoint);
     expect(await owner()).toEqual([a.id]);
-    for (const table of ["push_config", "push_subscriptions"]) expect((await a.client.from(table).select("*")).error, table).toBeTruthy();
+    // iPhone アプリの宛先。決まった形だけを受け取り、最後にログインした人のものになる
+    const token = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("");
+    const holder = async () => (await admin.from("app_devices").select("member_id").eq("token", token)).data?.map((r) => r.member_id);
+    await a.repo.saveAppDevice(token);
+    await expect(a.repo.saveAppDevice("../../evil")).rejects.toThrow("この端末");
+    await s.repo.removeAppDevice(token);
+    expect(await holder()).toEqual([a.id]);
+    await s.repo.saveAppDevice(token);
+    expect(await holder()).toEqual([s.id]);
+    await s.repo.removeAppDevice(token);
+    expect(await holder()).toEqual([]);
+    for (const table of ["push_config", "push_subscriptions", "app_devices"]) expect((await a.client.from(table).select("*")).error, table).toBeTruthy();
     for (const [name, args] of [["notify_member", { target: s.id, message: "x", path: "/" }], ["nickname_of", { member: s.id }]] as const) expect((await a.client.rpc(name, args)).error, name).toBeTruthy();
     expect((await fetch(`${SUPABASE_URL}/functions/v1/push`, { method: "POST", body: "{}", headers: { "x-push-secret": "wrong" } })).status).toBe(401);
     // 同じ端末で別の人がログインしたら、前の人あての通知は届かない

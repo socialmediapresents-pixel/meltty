@@ -144,3 +144,25 @@ npx supabase stop
 9. **運用**：通報の対応体制、監視、バックアップ、負荷試験を用意する。
 
 5万人への対応は、データベース定義の段階で考慮しています（検索の索引、広告実績の日別集計など）。50,000人の中から会員をさがす処理が1秒未満で終わることはテスト済みですが、同時アクセスの負荷試験は行っていません。
+
+## iPhone アプリ
+
+画面を `out/` に書き出し、[Capacitor](https://capacitorjs.com/) でアプリの中に入れます（サイトを表示するだけのアプリではありません）。アプリの番号は `com.koirotalk.app` です。App Store に一度出すと変えられません。
+
+| すること | コマンド |
+| --- | --- |
+| アプリ用の画面を作る（本物のサーバーにつながる） | `npm run build:app` |
+| アプリの中と同じ決まりで、試作品モードの画面をテストする | `npm run test:app` |
+| 画面を iPhone の本体側に写す（Node 24 以上） | `npx cap sync ios` |
+
+- 組み立てには Mac と Xcode が必要です。GitHub Actions（`.github/workflows/ios.yml`）が、Mac の上で組み立てと起動を確かめます。署名はせず、App Store には送りません。
+- 個別の画面（トーク、スレッド、広告）の住所は、サイトでは `/chat/番号`、アプリでは `/chat/view?id=番号` です。リンクは必ず `src/lib/paths.ts` の `detailPath` で作ります。
+- 確認メールのリンクは `koirotalk.com` を開きます。公開前に、サイトの閲覧用パスワードを外す必要があります。
+- 通知のテスト（`e2e-app/push.spec.ts`）は、手元の Supabase につないで `npm run build:app` をした後、`SUPABASE_SECRET_KEY` を付けて動かします。
+
+### Apple の開発者登録をした後にすること
+
+1. Apple の開発者ページで、アプリの番号 `com.koirotalk.app` を通知（Push Notifications）付きで登録する。
+2. 通知用の鍵（APNs、`.p8`）を作り、Supabase の Edge Functions の Secrets に `APNS_KEY`（ファイルの中身）、`APNS_KEY_ID`、`APNS_TEAM_ID` を保存する。リポジトリやチャットには書かない。保存するまで、アプリへの通知だけが送られない。
+3. 本物の iPhone で、通知、写真を選ぶところ、キーボードを出したときの表示を確かめる。
+4. 審査用の会員アカウントを1つ用意し、App Store Connect の審査メモに書く。

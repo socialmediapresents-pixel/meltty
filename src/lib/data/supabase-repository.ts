@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { adPerformance, isAdRunning, isTalkAdDue, revenueReport } from "../ads";
-import { FREE_PHOTOS_PER_DAY, FREE_TALKS_PER_DAY, MAX_THREADS_PER_DAY, MAX_WAITING_REQUESTS, MIN_PASSWORD, TALKS_PER_AD, TOPICS, TOPIC_IDS, isTopic, type AvatarId, type Prefecture, type TopicId } from "../constants";
+import { FREE_PHOTOS_PER_DAY, FREE_TALKS_PER_DAY, IS_APP, MAX_THREADS_PER_DAY, MAX_WAITING_REQUESTS, MIN_PASSWORD, SITE_URL, TALKS_PER_AD, TOPICS, TOPIC_IDS, isTopic, type AvatarId, type Prefecture, type TopicId } from "../constants";
 import { findSplitPhone } from "../contact-guard";
 import { OFFICIAL } from "../daily";
 import { dateKey } from "../date";
@@ -219,7 +219,7 @@ export class SupabaseRepository implements KoiroRepository {
   }
 
   private returnTo(path: string) {
-    return typeof window === "undefined" ? undefined : `${window.location.origin}${path}`;
+    return typeof window === "undefined" ? undefined : `${IS_APP ? SITE_URL : window.location.origin}${path}`;
   }
 
   async signUp({ email, password, nickname, inviteCode = "" }: SignUpInput) {
@@ -274,8 +274,25 @@ export class SupabaseRepository implements KoiroRepository {
     await this.rpc("remove_push", { device: endpoint });
   }
 
+  async saveAppDevice(token: string) {
+    const { error } = await this.client.rpc("save_app_device", { device: token });
+    if (error?.code === "23514") throw new AppError("この端末では、通知を受け取れませんでした。");
+    if (error) fail(error, "通知をオンにできませんでした。もう一度お試しください。");
+  }
+
+  async removeAppDevice(token: string) {
+    await this.rpc("remove_app_device", { device: token });
+  }
+
   /** ログアウトした端末に、前の人あての通知が届かないようにする。電波がなくても、端末側の登録は消える */
   private async forgetDevice() {
+    if (IS_APP) {
+      const { savedToken, forgetToken } = await import("../push-native");
+      const token = savedToken();
+      if (!token) return;
+      await this.removeAppDevice(token).catch(() => undefined);
+      return forgetToken().catch(() => undefined);
+    }
     const subscription = await currentSubscription().catch(() => null);
     if (!subscription) return;
     await this.removePush(subscription.endpoint).catch(() => undefined);

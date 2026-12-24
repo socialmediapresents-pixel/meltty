@@ -1,11 +1,13 @@
 import Link from "next/link";
-import { IS_DEMO } from "@/lib/constants";
+import { IS_APP, IS_DEMO } from "@/lib/constants";
+import { AppStart } from "@/components/app-start";
 import { HeroTalk } from "@/components/hero-talk";
 import { Screen, Wordmark, buttonClass } from "@/components/ui";
 
 export default function Home() {
   return (
     <Screen>
+      {IS_APP && <AppStart />}
       <main className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-[calc(1rem+env(safe-area-inset-bottom))]">
         <HeroTalk className="min-h-72 w-full flex-1" />
         <div className="px-6 text-center">

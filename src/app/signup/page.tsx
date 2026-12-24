@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { AuthShell } from "@/components/auth-shell";
 import { Button, ErrorText, Field, buttonClass } from "@/components/ui";
-import { DEMO_EMAIL_DOMAIN, DEMO_PASSWORD, IS_DEMO, MAX_NICKNAME, MIN_PASSWORD, PREMIUM_ENABLED } from "@/lib/constants";
+import { DEMO_EMAIL_DOMAIN, DEMO_PASSWORD, IS_APP, IS_DEMO, MAX_NICKNAME, MIN_PASSWORD, PREMIUM_ENABLED } from "@/lib/constants";
 import { getRepository } from "@/lib/data";
 import { errorMessage } from "@/lib/use-query";
 
@@ -20,7 +20,7 @@ export default function SignUpPage() {
       {() => sent ? (
         <div className="space-y-4" role="status">
           <h2 className="text-lg font-bold">確認メールを送りました</h2>
-          <p className="text-sm leading-relaxed"><b className="break-all">{form.email}</b> に届いたメールのリンクを開くと、登録が完了します。届かないときは、迷惑メールのフォルダも確認してください。</p>
+          <p className="text-sm leading-relaxed"><b className="break-all">{form.email}</b> に届いたメールのリンクを開くと、登録が完了します。{IS_APP && "そのあと、このアプリに戻ってログインしてください。"}届かないときは、迷惑メールのフォルダも確認してください。</p>
           <Link href="/login" className={buttonClass("secondary", "w-full")}>ログインへ</Link>
         </div>
       ) : (

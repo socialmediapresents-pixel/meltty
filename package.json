@@ -15,9 +15,14 @@
     "test": "vitest run",
     "test:server": "vitest run --config vitest.server.config.ts",
     "test:e2e": "playwright test",
-    "check": "npm run lint && npm run typecheck && npm test && npm run build"
+    "check": "npm run lint && npm run typecheck && npm test && npm run build",
+    "build:app": "NEXT_PUBLIC_APP=ios next build",
+    "build:app:demo": "NEXT_PUBLIC_APP=ios APP_DEMO=1 next build",
+    "test:app": "npm run build:app:demo && playwright test --config playwright.app.config.ts"
   },
   "dependencies": {
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/push-notifications": "^9.0.3",
     "@fontsource/cormorant-garamond": "^5.3.1",
     "@supabase/supabase-js": "^2.121.0",
     "lucide-react": "^1.94.0",
@@ -26,6 +31,8 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.2.1",
+    "@capacitor/ios": "^9.2.1",
     "@electric-sql/pglite": "^0.6.4",
     "@playwright/test": "1.63.0",
     "@tailwindcss/postcss": "^4",

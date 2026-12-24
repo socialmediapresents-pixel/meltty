@@ -83,6 +83,9 @@ export interface KoiroRepository {
   /** この端末で、お知らせ通知を受け取る。ログアウトすると外れる */
   savePush(device: PushDevice): Promise<void>;
   removePush(endpoint: string): Promise<void>;
+  /** iPhone アプリの宛先。ログアウトすると外れる */
+  saveAppDevice(token: string): Promise<void>;
+  removeAppDevice(token: string): Promise<void>;
 
   getPlan(): Promise<PlanStatus>;
   /** 申し込む。解約済みで期間が残っていれば、解約を取り消す。試作品では決済をしない */

@@ -7,6 +7,7 @@ import { MAX_WAITING_REQUESTS, REQUEST_DAYS, TOPICS, TOPIC_IDS, type TopicId } f
 import { getRepository } from "@/lib/data";
 import type { Ad, PublicProfile, RequestView } from "@/lib/types";
 import { errorMessage, useQuery } from "@/lib/use-query";
+import { detailPath } from "@/lib/paths";
 import { TalkAdContent } from "./ads";
 import { LimitError, QuotaNote } from "./plan";
 import { ProfileDetail } from "./profile-view";
@@ -25,12 +26,12 @@ export function useAnswer() {
       if (!accept) return await getRepository().declineRequest(request.id);
       const { talk, ad } = await getRepository().acceptRequest(request.id);
       if (ad) setReady({ talkId: talk.id, ad });
-      else router.push(`/chat/${talk.id}`);
+      else router.push(detailPath("chat", talk.id));
     } catch (e) {
       setError(errorMessage(e));
     }
   };
-  const open = () => ready && router.push(`/chat/${ready.talkId}`);
+  const open = () => ready && router.push(detailPath("chat", ready.talkId));
   const adSheet = ready && (
     <Sheet title="トークの準備ができました" onClose={open}>
       <TalkAdContent ad={ready.ad} />
@@ -98,7 +99,7 @@ export function MemberSheet({ profile, topic, onClose }: { profile: PublicProfil
         {relation?.state === "talking" && (
           <>
             <p className="font-bold">この人とトークができます。</p>
-            <Link href={`/chat/${relation.talkId}`} className={buttonClass("primary", "w-full")}>トークを開く</Link>
+            <Link href={detailPath("chat", relation.talkId)} className={buttonClass("primary", "w-full")}>トークを開く</Link>
           </>
         )}
         {relation?.state === "closed" && <p className="text-sm text-ink-soft">この人には、トークを申し込めません。</p>}

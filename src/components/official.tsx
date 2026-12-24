@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { TALK_TIME, talkTime } from "@/lib/daily";
 import { useQuery } from "@/lib/use-query";
+import { detailPath } from "@/lib/paths";
 
 export function OfficialBadge() {
   return <span className="shrink-0 rounded bg-violet px-1.5 py-0.5 text-[11px] leading-none font-bold text-white">公式</span>;
@@ -15,7 +16,7 @@ export function DailyCard() {
   const { data: daily } = useQuery((repo) => repo.getDailyThread());
   if (!daily) return null;
   return (
-    <Link href={`/board/${daily.thread.id}`} data-testid="daily" className="mb-1 block rounded-2xl bg-lilac p-4 active:opacity-80">
+    <Link href={detailPath("board", daily.thread.id)} data-testid="daily" className="mb-1 block rounded-2xl bg-lilac p-4 active:opacity-80">
       <span className="flex items-center gap-2 text-xs font-bold text-violet"><OfficialBadge />今日のお題</span>
       <span className="mt-2 block text-lg leading-snug font-bold">{daily.thread.title}</span>
       <span className="mt-1.5 block text-sm text-ink-soft">{daily.replies ? `返信${daily.replies}件` : "最初のひとことを書いてみましょう"}</span>

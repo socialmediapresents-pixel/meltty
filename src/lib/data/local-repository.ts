@@ -298,6 +298,12 @@ export class LocalRepository implements KoiroRepository {
 
   async removePush() {}
 
+  async saveAppDevice() {
+    await this.savePush();
+  }
+
+  async removeAppDevice() {}
+
   async verifyAge(birthdate: string) {
     checkBirthdate(birthdate, this.now());
     if (!isAdult(birthdate, this.now())) throw new AppError(UNDERAGE);

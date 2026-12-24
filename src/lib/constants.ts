@@ -1,5 +1,9 @@
 /** 試作品（ブラウザ内保存）か、本物のサーバーにつなぐか。本物は NEXT_PUBLIC_DATA_SOURCE=supabase のときだけ */
 export const IS_DEMO: boolean = process.env.NEXT_PUBLIC_DATA_SOURCE !== "supabase";
+/** iPhone アプリの中に入れる版か（npm run build:app） */
+export const IS_APP: boolean = process.env.NEXT_PUBLIC_APP === "ios";
+/** メールのリンクの行き先。アプリの中の住所はメールから開けない */
+export const SITE_URL = "https://koirotalk.com";
 /** 本物のサーバーでのパスワードの最短の長さ。supabase/config.jsonc と合わせる */
 export const MIN_PASSWORD = 10;
 export const MIN_AGE = 18;

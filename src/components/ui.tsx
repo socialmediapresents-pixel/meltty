@@ -1,5 +1,6 @@
 import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
+import { IS_APP } from "@/lib/constants";
 
 export function Wordmark({ className = "text-3xl" }: { className?: string }) {
   return <span className={`brand-gradient bg-clip-text pr-0.5 font-brand leading-none font-semibold text-transparent ${className}`}>Koiro</span>;
@@ -57,7 +58,7 @@ export function Loading() {
       <span className="size-8 animate-spin rounded-full border-[3px] border-lilac border-t-violet" />
       <div className="appear-late text-center text-sm text-ink-soft">
         <p>時間がかかっています。電波の状態を確認してください。</p>
-        <button type="button" className="min-h-11 text-violet underline" onClick={() => window.location.reload()}>読み込み直す</button>
+        <button type="button" className="min-h-11 text-violet underline" onClick={() => IS_APP ? window.location.replace("/") : window.location.reload()}>読み込み直す</button>
       </div>
     </div>
   );

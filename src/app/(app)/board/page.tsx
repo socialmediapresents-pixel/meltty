@@ -16,6 +16,7 @@ import { getRepository } from "@/lib/data";
 import { formatAgo } from "@/lib/date";
 import { THREAD_SORTS, type ThreadSort, type ThreadSummary } from "@/lib/types";
 import { errorMessage, useQuery } from "@/lib/use-query";
+import { detailPath } from "@/lib/paths";
 
 export default function BoardPage() {
   const [sort, setSort] = useState<ThreadSort>("popular");
@@ -51,7 +52,7 @@ export default function BoardPage() {
 function ThreadRow({ item: { thread, replies, lastAt, favorite } }: { item: ThreadSummary }) {
   return (
     <li className="flex items-center gap-1 py-3" data-testid="thread">
-      <Link href={`/board/${thread.id}`} className="flex min-w-0 flex-1 items-center gap-3">
+      <Link href={detailPath("board", thread.id)} className="flex min-w-0 flex-1 items-center gap-3">
         {thread.photo ? <span role="img" aria-label="スレッドの写真" className="h-17 w-22 shrink-0 rounded-xl bg-lilac bg-cover bg-center" style={{ backgroundImage: `url("${thread.photo}")` }} /> : <span className="flex h-17 w-22 shrink-0 flex-col items-center justify-center gap-1 rounded-xl bg-linear-to-br from-[#fbdbe9] to-[#ddd0fb] text-violet"><TopicIcon topic={thread.topic} className="size-6" /><span className="text-[11px] font-bold text-ink">{TOPICS[thread.topic].label}</span></span>}
         <span className="min-w-0 flex-1">
           <span className="line-clamp-2 text-[15px] leading-snug font-bold">{thread.title}</span>
@@ -69,7 +70,7 @@ function CreateThread({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState("");
   return (
     <Sheet title="スレッドを作る" onClose={onClose}>
-      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); getRepository().createThread(form).then((id) => router.push(`/board/${id}`), (err) => setError(errorMessage(err))); }}>
+      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); getRepository().createThread(form).then((id) => router.push(detailPath("board", id)), (err) => setError(errorMessage(err))); }}>
         <Field label="話題"><select className="field" value={form.topic} onChange={(e) => setForm({ ...form, topic: e.target.value as TopicId })}>{TOPIC_IDS.map((id) => <option key={id} value={id}>{TOPICS[id].label}</option>)}</select></Field>
         <Field label="題名" hint={`${form.title.length} / ${MAX_THREAD_TITLE}文字`}><input className="field" required maxLength={MAX_THREAD_TITLE} value={form.title} placeholder="例：好きなおにぎりの具は？" onChange={(e) => setForm({ ...form, title: e.target.value })} /></Field>
         <Field label="本文"><textarea className="field h-auto py-3 leading-relaxed" rows={4} required maxLength={MAX_MESSAGE} value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} /></Field>
