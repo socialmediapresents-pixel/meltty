@@ -1,6 +1,6 @@
 import { adPerformance, isAdRunning, isTalkAdDue, revenueReport } from "../ads";
 import {
-  AVATARS, PREFECTURES, FREE_PHOTOS_PER_DAY, FREE_TALKS_PER_DAY, DEMO_EMAIL_DOMAIN, DEMO_PASSWORD, MAX_BIO, MAX_MESSAGE, MAX_NICKNAME, MAX_THREADS_PER_DAY, MAX_THREAD_TITLE, MAX_TOPICS, MEMBER_GOAL, MIN_AGE,
+  AVATARS, PREFECTURES, FREE_PHOTOS_PER_DAY, FREE_TALKS_PER_DAY, DEMO_EMAIL_DOMAIN, DEMO_PASSWORD, MAX_BIO, MAX_MESSAGE, MAX_NICKNAME, MAX_THREADS_PER_DAY, MAX_THREAD_TITLE, MAX_TOPICS, MEMBER_GOAL, MIN_AGE, PREMIUM_ENABLED,
   TALKS_PER_AD, TOPICS, isTopic, type TopicId,
 } from "../constants";
 import { findContact, findSplitPhone, isSolicitation } from "../contact-guard";
@@ -44,7 +44,7 @@ export interface LocalRepositoryOptions {
   now?: () => Date;
   members?: SeedMember[];
   replyDelayMs?: number;
-  /** 会員がこの人数になるまで全員無料 */
+  /** 会員がこの人数になるまで全員無料。Infinity なら終わらない */
   campaignGoal?: number;
 }
 
@@ -124,7 +124,7 @@ export class LocalRepository implements KoiroRepository {
   private readonly listeners = new Set<() => void>();
   private cache: { raw: string; db: Db } | null = null;
 
-  constructor({ storage, now = () => new Date(), members = createSeedMembers(), replyDelayMs = 1800, campaignGoal = MEMBER_GOAL }: LocalRepositoryOptions) {
+  constructor({ storage, now = () => new Date(), members = createSeedMembers(), replyDelayMs = 1800, campaignGoal = PREMIUM_ENABLED ? MEMBER_GOAL : Infinity }: LocalRepositoryOptions) {
     this.storage = storage;
     this.now = now;
     this.seeds = members;
@@ -344,7 +344,7 @@ export class LocalRepository implements KoiroRepository {
       const me = this.memberOf(db);
       const today = dateKey(this.now());
       const plan = planStatus(me, today, this.isCampaign(db));
-      if (plan.campaign) throw new AppError(`いまは全員無料です。会員が${MEMBER_GOAL.toLocaleString("ja-JP")}人になってから申し込めます。`);
+      if (plan.campaign) throw new AppError("いまは全員無料です。申し込みはいりません。");
       if (plan.trial) throw new AppError("いまは無料期間中です。終わってから申し込めます。");
       if (plan.premium && me.premium) me.premium.endsAt = null;
       else me.premium = { since: today, endsAt: null };

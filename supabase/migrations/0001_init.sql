@@ -244,10 +244,10 @@ language sql stable security definer set search_path = '' as $$
   select case when daily is not null then public.is_verified_member() else public.can_see(author) end
 $$;
 
--- 会員が目標の人数になるまでの全員無料。一度終わったら、退会で人数が減っても戻さない
+-- 全員無料の期間。goal が空の間は終わらない（有料プランを始めるまで）。goal を入れると、会員がその人数になったときに終わる。一度終わったら、退会で人数が減っても戻さない
 create table campaign (
   only_row boolean primary key default true check (only_row),
-  goal integer not null default 1000,
+  goal integer check (goal > 0),
   ended_at timestamptz
 );
 insert into campaign default values;

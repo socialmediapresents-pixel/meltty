@@ -7,6 +7,7 @@ import { BOARD_OK, CONTACTS, HARMLESS, SOLICITATIONS } from "./contact-samples";
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const [HANA, KEN, TARO, MINOR, ADMIN] = [id(900001), id(900002), id(900003), id(900004), id(900005)] as [string, string, string, string, string];
 let db: PGlite;
+let freeByDefault: unknown[];
 
 /** ログイン中の会員として実行する（Supabase の authenticated ロールと同じ条件） */
 async function as<T = Record<string, unknown>>(user: string, sql: string, params: unknown[] = []): Promise<T[]> {
@@ -26,6 +27,8 @@ beforeAll(async () => {
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
   `);
   await db.exec(readFileSync(new URL("../supabase/migrations/0001_init.sql", import.meta.url), "utf8"));
+  freeByDefault = (await db.query("select goal, ended_at from campaign")).rows;
+  await db.exec("update campaign set goal = 1000"); // 回数の上限も確かめるため、有料プランがある状態で試す
   await db.exec(`
     insert into auth.users select ('00000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid from generate_series(1, 50000) n;
     insert into auth.users values ('${HANA}'), ('${KEN}'), ('${TARO}'), ('${MINOR}'), ('${ADMIN}');
@@ -227,12 +230,16 @@ describe("Supabase 用スキーマ", () => {
 
   it("会員が目標の人数になると全員無料が終わり、終わるまでは上限がない", async () => {
     const ME = id(400);
+    expect(freeByDefault).toEqual([{ goal: null, ended_at: null }]); // 何も設定しなければ、ずっと全員無料
     expect(await as(ME, "select is_campaign() c")).toEqual([{ c: false }]); // 5万人いるので、もう終わっている
     await db.query("update campaign set ended_at = null, goal = 100000");
     for (let i = 0; i < 4; i++) await as(ME, "select start_talk('music')");
     await expect(as(ME, "update campaign set goal = 1")).rejects.toThrow("permission denied");
     await db.query("update accounts set age_verified_at = now() where id = $1", [ME]);
     expect(await as(ME, "select is_campaign() c")).toEqual([{ c: true }]);
+    await db.query("update campaign set goal = null");
+    await db.query("update accounts set age_verified_at = now() where id = $1", [ME]);
+    expect(await as(ME, "select is_campaign() c")).toEqual([{ c: true }]); // 5万人いても終わらない
     await db.query("update campaign set goal = 1000");
     await db.query("update accounts set age_verified_at = now() where id = $1", [ME]);
     expect(await as(ME, "select is_campaign() c")).toEqual([{ c: false }]);

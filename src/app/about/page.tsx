@@ -4,12 +4,11 @@ import { HeroTalk } from "@/components/hero-talk";
 import { OfficialBadge } from "@/components/official";
 import { TopicIcon } from "@/components/topic-icon";
 import { Wordmark, buttonClass } from "@/components/ui";
-import { FREE_PHOTOS_PER_DAY, FREE_TALKS_PER_DAY, MEMBER_GOAL, OFFICIAL_SNS, PREMIUM_PRICE, TOPICS, TOPIC_IDS } from "@/lib/constants";
+import { OFFICIAL_SNS, TOPICS, TOPIC_IDS } from "@/lib/constants";
 import { TALK_TIME } from "@/lib/daily";
 
 export const metadata: Metadata = { title: "もうすぐはじまります" };
 
-const goal = MEMBER_GOAL.toLocaleString("ja-JP");
 const PROMISES = [
   ["性別は聞きません", "登録でも、プロフィールでも聞きません。性別や年齢で相手をさがすこともできません。"],
   ["連絡先は送れません", "電話番号やLINEのIDなどを見つけると、自動で送信を止めます。お話はアプリの中だけです。"],
@@ -33,10 +32,10 @@ export default function AboutPage() {
 
       <section className="mt-12 bg-lilac py-12 md:mt-0">
         <div className="mx-auto max-w-5xl px-6 md:grid md:grid-cols-2 md:items-center md:gap-12 md:px-8">
-          <h2 className="text-center font-bold md:text-left"><span className="block text-lg">会員<span className="brand-gradient mx-1 bg-clip-text text-6xl tracking-tight text-transparent tabular-nums">{goal}</span>人になるまで</span><span className="mt-2 block text-2xl">全員、プレミアム無料</span></h2>
+          <h2 className="flex items-baseline justify-center gap-3 font-bold md:justify-start"><span className="text-2xl">ぜんぶ、</span><span><span className="brand-gradient bg-clip-text pr-1 text-8xl leading-none tracking-tight text-transparent">0</span><span className="text-2xl">円</span></span></h2>
           <div className="mt-6 space-y-2 text-sm leading-relaxed md:mt-0">
-            <p>新しいトークも、掲示板の写真も、回数を気にせず使えます。申し込みや、カードの登録はいりません。</p>
-            <p>{goal}人になった後も、登録から1か月は無料です。その後は無料プラン（新しいトーク1日{FREE_TALKS_PER_DAY}人、写真1日{FREE_PHOTOS_PER_DAY}枚まで）に戻ります。自動で料金がかかることはなく、無制限で続けたい方だけ、月額{PREMIUM_PRICE}円（税込）で申し込めます。</p>
+            <p>トークも、掲示板も、写真も、すべて無料です。カードの登録はいりません。</p>
+            <p>運営の費用は、アプリの中に表示する広告でまかないます。</p>
           </div>
         </div>
       </section>
@@ -76,7 +75,7 @@ export default function AboutPage() {
       </div>
 
       <footer className="border-t border-line px-6 py-8 text-center text-xs leading-relaxed text-ink-soft">
-        <p>18歳以上の方だけが利用できます。出会い目的では使えません。<br />アプリの中に広告が表示されます。写真はAIで作ったイメージです。</p>
+        <p>18歳以上の方だけが利用できます。出会い目的では使えません。<br />写真はAIで作ったイメージです。</p>
         <p className="mt-2"><Link href="/legal" className="inline-flex min-h-11 items-center underline">利用規約（下書き）</Link></p>
       </footer>
     </main>

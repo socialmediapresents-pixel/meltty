@@ -43,9 +43,6 @@ test("会員登録から年齢確認、プロフィール登録を経て、話�
   await expect(page).toHaveURL(/topics/);
   await expect(page.getByRole("heading", { name: "今日は、何を話しますか？" })).toBeVisible();
   await expect(page.getByTestId("quota")).toHaveCount(0);
-  await page.goto("/premium");
-  await expect(page.getByTestId("plan-status")).toContainText("いまは全員、プレミアム無料です");
-  await expect(page.getByRole("button", { name: /申し込み/ })).toHaveCount(0);
 });
 
 test("話題を選ぶと1対1で話せて、返信が届く。連絡先は送れない", async ({ page }) => {
@@ -157,7 +154,7 @@ test("会員は管理画面を開けず、画面は横にはみ出さない", as
   await login(page, "会員A");
   await page.goto("/admin");
   await expect(page).toHaveURL(/topics/);
-  for (const path of ["/topics", "/topics/search", "/board", "/board/thread-1", "/talks", "/me", "/me/edit", "/premium", "/chat/talk-a", "/legal"]) {
+  for (const path of ["/topics", "/topics/search", "/board", "/board/thread-1", "/talks", "/me", "/me/edit", "/chat/talk-a", "/legal"]) {
     await page.goto(path);
     await expect(page.getByRole("status", { name: "読み込み中" })).toHaveCount(0);
     await noOverflow();
@@ -308,37 +305,23 @@ test("返信に写真を付けると確認中になり、許可後にほかの�
   await expect(page.getByRole("img", { name: "返信の写真" })).toBeVisible();
 });
 
-test("上限に達するとプランを案内し、申し込むと続けられ、解約もできる", async ({ page }) => {
+test("有料プランを始めるまでは、料金の案内がなく、4人目とも話せる", async ({ page }) => {
   await login(page, "会員A");
-  await expect(page.getByTestId("quota")).toHaveCount(0);
-  // 会員が1,000人になり、全員無料が終わった後の状態にする
-  await page.evaluate(() => localStorage.setItem("koiro-demo-v5", JSON.stringify({ ...JSON.parse(localStorage.getItem("koiro-demo-v5")!), campaignEnded: true })));
-  await page.reload();
-  await expect(page.getByTestId("quota")).toHaveText("新しいトークは、今日あと3人です。");
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 4; i++) {
     await startTalk(page, "ペット");
     if (i === 2) await page.getByRole("button", { name: "トークへ進む" }).click();
     await expect(page).toHaveURL(/chat/, { timeout: 6000 });
     await page.goto("/topics");
+    await expect(page.getByTestId("quota")).toHaveCount(0);
   }
-  await expect(page.getByTestId("quota")).toHaveText("新しいトークは、今日あと0人です。");
-  await page.getByRole("button", { name: "ペット", exact: true }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "1日3人まで" })).toBeVisible();
-  await page.getByRole("link", { name: "プレミアムプランを見る" }).click();
-  await page.getByRole("button", { name: "申し込み内容を確認する" }).click();
-  await expect(page.getByRole("dialog")).toContainText("月額980円（税込）");
-  await expect(page.getByRole("dialog")).toContainText("凍結された場合、支払い済みの料金は返金できません");
-  await expect(page.getByRole("textbox")).toHaveCount(0);
-  await page.getByRole("button", { name: /で申し込む/ }).click();
-  await expect(page.getByTestId("plan-status")).toContainText("次の更新日は");
-  await page.goto("/topics");
-  await expect(page.getByTestId("quota")).toHaveCount(0);
-  await startTalk(page, "ペット");
-  await expect(page).toHaveURL(/chat/, { timeout: 6000 });
+  for (const path of ["/", "/about", "/signup", "/me", "/legal"]) {
+    await page.goto(path);
+    await expect(page.getByText("Koiro").or(page.getByRole("heading")).first()).toBeVisible();
+    await expect(page.getByText(/プレミアム|980|返金/), path).toHaveCount(0);
+  }
   await page.goto("/premium");
-  await page.getByRole("button", { name: "解約する" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "解約する" }).click();
-  await expect(page.getByTestId("plan-status")).toContainText("解約済みです");
+  await expect(page.getByRole("heading", { name: "404" })).toBeVisible();
+  await expect(page.getByText(/プレミアム|980/)).toHaveCount(0);
 });
 
 test("都道府県と趣味で相手をさがして話せる。性別ではさがせない", async ({ page }) => {
@@ -387,7 +370,7 @@ test("トークタイムのお知らせが時間で変わり、公式の今日�
 test("お知らせページは横にはみ出さず、入力欄がなく、規約へ進める", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: "お知らせページ" }).click();
-  await expect(page.getByRole("heading", { name: /1,000人になるまで/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /0円/ })).toBeVisible();
   await expect(page.locator("input, textarea, select")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Instagramで見る" })).toHaveAttribute("href", "https://www.instagram.com/koiro20261224/");
   for (const width of [320, 390, 768, 1280]) {

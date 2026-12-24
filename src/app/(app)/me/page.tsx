@@ -7,6 +7,7 @@ import { SponsorAd } from "@/components/ads";
 import { Avatar } from "@/components/avatar";
 import { Sheet } from "@/components/sheet";
 import { Button, ErrorText, Loading, PageHeader } from "@/components/ui";
+import { PREMIUM_ENABLED } from "@/lib/constants";
 import { getRepository } from "@/lib/data";
 import { errorMessage, useQuery } from "@/lib/use-query";
 
@@ -20,7 +21,7 @@ export default function MyPage() {
   if (!me?.avatar) return <Loading />;
   const links = [
     { href: "/me/edit", label: "プロフィールを編集", icon: UserPen },
-    { href: "/premium", label: "プレミアムプラン", icon: Crown },
+    ...(PREMIUM_ENABLED ? [{ href: "/premium", label: "プレミアムプラン", icon: Crown }] : []),
     { href: "/me/blocked", label: "ブロックした人", icon: Ban },
     { href: "/legal", label: "利用規約・プライバシー", icon: FileText },
   ];
@@ -42,7 +43,7 @@ export default function MyPage() {
       {leaving && (
         <Sheet title="退会しますか？" onClose={() => setLeaving(false)}>
           <div className="space-y-4">
-            <p className="text-sm leading-relaxed">プロフィール、トーク、掲示板の投稿がすべて削除されます。プレミアムプランも、その場で終わります。元に戻すことはできません。</p>
+            <p className="text-sm leading-relaxed">プロフィール、トーク、掲示板の投稿がすべて削除されます。{PREMIUM_ENABLED && "プレミアムプランも、その場で終わります。"}元に戻すことはできません。</p>
             <label className="flex min-h-11 items-center gap-3 text-sm"><input type="checkbox" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} className="size-5 accent-violet" />削除されることを確認しました</label>
             <ErrorText>{error}</ErrorText>
             <Button variant="danger" disabled={!understood} className="w-full" onClick={() => getRepository().withdraw().catch((e) => setError(errorMessage(e)))}>退会する</Button>

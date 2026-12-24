@@ -1,5 +1,7 @@
 export const MIN_AGE = 18;
-/** 初期目標。この人数になるまで、全員がプレミアムを無料で使える */
+/** 有料プランを始めるか。false の間は全員がすべて無料で、料金の画面と文章も出さない */
+export const PREMIUM_ENABLED: boolean = false;
+/** 初期目標。有料プランを始めた場合は、この人数になるまで全員がプレミアムを無料で使える */
 export const MEMBER_GOAL = 1_000;
 export const MEMBER_LONG_TERM_GOAL = 50_000;
 export const MONTHLY_REVENUE_GOAL = 100_000;

@@ -262,6 +262,13 @@ describe("プラン", () => {
     expect((await repo.getOverview()).premiumMembers).toBe(0);
   });
 
+  it("有料プランを始めるまでは、何人になっても全員が無制限で使える", async () => {
+    repo = new LocalRepository({ storage, now: () => now, members: createSeedMembers(1_200), replyDelayMs: 10 });
+    await login("demo-a");
+    expect(await repo.getPlan()).toMatchObject({ campaign: true, talksLeft: null, photosLeft: null });
+    await expect(repo.startPremium()).rejects.toThrow("全員無料");
+  });
+
   it("会員が目標の人数になるまでは全員無料で、一度終わったら人数が減っても戻らない", async () => {
     repo = create([], 4); // デモ会員2人がいる
     await login("demo-a");

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { RevenueChart } from "@/components/revenue-chart";
 import { Loading } from "@/components/ui";
 import { count, ctr, yen } from "@/lib/ads";
-import { MEMBER_GOAL, MEMBER_LONG_TERM_GOAL, PREMIUM_PRICE } from "@/lib/constants";
+import { MEMBER_GOAL, MEMBER_LONG_TERM_GOAL, PREMIUM_ENABLED, PREMIUM_PRICE } from "@/lib/constants";
 import { useQuery } from "@/lib/use-query";
 
 const PANEL = "rounded-2xl bg-white p-5";
@@ -21,7 +21,7 @@ export default function AdminHome() {
   const reaching = revenue.forecast >= revenue.goal;
   const tiles = [
     ["今月の新規会員", `${count(data.newThisMonth)}人`], ["続いているトーク", `${count(data.talks)}件`],
-    ["プレミアム会員", data.campaign ? "全員無料の期間中" : `${count(data.premiumMembers)}人`], ["月額の売上（手数料前）", `${yen(data.premiumMembers * PREMIUM_PRICE)} / 月`],
+    ...(PREMIUM_ENABLED ? [["プレミアム会員", data.campaign ? "全員無料の期間中" : `${count(data.premiumMembers)}人`], ["月額の売上（手数料前）", `${yen(data.premiumMembers * PREMIUM_PRICE)} / 月`]] : []),
     ["今月の広告表示", `${count(revenue.impressions)}回`], ["今月のクリック", `${count(revenue.clicks)}回`],
   ];
   return (
