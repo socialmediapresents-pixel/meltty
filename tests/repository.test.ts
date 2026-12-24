@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEMO_PASSWORD, TOPICS } from "@/lib/constants";
 import { LocalRepository } from "@/lib/data/local-repository";
+import { findContact, isSolicitation } from "@/lib/contact-guard";
+import { dailyThread, talkTime } from "@/lib/daily";
+import { addDays } from "@/lib/date";
 import { nextRenewal } from "@/lib/plan";
 import { createSeedMembers } from "@/lib/seed/members";
 import type { ProfileInput } from "@/lib/types";
@@ -278,6 +281,44 @@ describe("プラン", () => {
   it("月末に始めた契約は、短い月では月末に更新する", () => {
     expect(nextRenewal("2027-01-31", "2027-01-31")).toBe("2027-02-28");
     expect(nextRenewal("2027-01-31", "2027-02-28")).toBe("2027-03-31");
+  });
+});
+
+describe("公式の投稿", () => {
+  it("お題は毎日変わり、返信できて、一覧とは別に出る。使われなかったお題は残らない", async () => {
+    await login("demo-a");
+    const first = (await repo.getDailyThread())!;
+    expect(first).toMatchObject({ mine: false, replies: 0, author: { nickname: "Koiro運営" } });
+    const listed = async () => (await repo.listThreads("newest", "")).filter((t) => t.author.id === "official").map((t) => t.thread.id);
+    expect(await listed()).toEqual([]);
+    now = new Date("2026-12-21T15:00:00Z"); // 日本時間で翌日
+    const second = (await repo.getDailyThread())!;
+    expect(second.thread.title).not.toBe(first.thread.title);
+    expect(await repo.getThread(first.thread.id)).toBeNull();
+    await repo.addPost(second.thread.id, "書いてみました");
+    now = new Date("2026-12-22T15:00:00Z");
+    expect(await listed()).toEqual([second.thread.id]);
+    expect((await repo.getThread(second.thread.id))!.replies).toBe(1);
+  });
+
+  it("お題はすべて掲示板のルールに合い、運営は通報・ブロック・トークの相手にならない", async () => {
+    await login("demo-a");
+    for (let i = 0; i < 28; i++) {
+      const { title, body } = dailyThread(addDays("2027-01-01", i));
+      expect(title.length).toBeLessThanOrEqual(40);
+      expect(findContact(title + body) ?? isSolicitation(title + body), title).toBe(false);
+    }
+    const ref = { threadId: (await repo.getDailyThread())!.thread.id, postId: null };
+    await expect(repo.deletePost(ref)).rejects.toThrow("自分の投稿");
+    await expect(repo.report("official", "other", "", ref)).rejects.toThrow("見つかりません");
+    await expect(repo.block("official")).rejects.toThrow("ブロックできません");
+    await expect(repo.startTalkWith("official", "chat")).rejects.toThrow("始められません");
+    for (const nickname of ["Koiro運営", "公式", "ＫＯＩＲＯ"]) await expect(repo.saveProfile({ ...PROFILE, nickname }), nickname).rejects.toThrow("運営と間違え");
+  });
+
+  it("トークタイムは日本時間の21時から22時まで", () => {
+    const at = (time: string) => talkTime(new Date(`2026-12-24T${time}+09:00`));
+    expect(["00:00:00", "20:59:59", "21:00:00", "21:59:59", "22:00:00"].map(at)).toEqual(["before", "before", "now", "now", "after"]);
   });
 });
 

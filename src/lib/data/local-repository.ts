@@ -4,6 +4,7 @@ import {
   TALKS_PER_AD, TOPICS, isTopic, type TopicId,
 } from "../constants";
 import { findContact, findSplitPhone, isSolicitation } from "../contact-guard";
+import { OFFICIAL, dailyId, dailyThread } from "../daily";
 import { ageOn, dateKey, isDateKey } from "../date";
 import { hash } from "../hash";
 import { isPhotoData, type PhotoKind } from "../photo-file";
@@ -130,6 +131,19 @@ export class LocalRepository implements KoiroRepository {
 
   /** 別タブの変更を取りこぼさないよう、毎回 storage の内容を正とする */
   private read(): Db {
+    return this.withDaily(this.load());
+  }
+
+  /** 今日のお題がなければ足し、だれも使わなかった前のお題を片づける。次に何かを保存するとき一緒に残る */
+  private withDaily(db: Db): Db {
+    const today = dateKey(this.now());
+    if (db.threads.some((t) => t.id === dailyId(today))) return db;
+    const used = (t: Thread) => t.favoritedBy.length > 0 || db.posts.some((p) => p.threadId === t.id);
+    db.threads = [...db.threads.filter((t) => t.authorId !== OFFICIAL.id || used(t)), dailyThread(today)];
+    return db;
+  }
+
+  private load(): Db {
     const raw = this.storage.getItem(STORAGE_KEY);
     if (raw && this.cache?.raw === raw) return this.cache.db;
     let db: Db | null = null;
@@ -197,6 +211,7 @@ export class LocalRepository implements KoiroRepository {
   }
 
   private profileOf(db: Db, id: string): PublicProfile | null {
+    if (id === OFFICIAL.id) return OFFICIAL;
     const m = this.seedById.get(id) ?? db.accounts.find((a) => a.id === id && a.role === "member");
     if (!m) return null;
     return { id: m.id, nickname: m.nickname, avatar: m.avatar ?? "cloud", photo: "photo" in m && m.photoApproved ? m.photo : null, bio: m.bio, topics: m.topics, prefecture: m.prefecture ?? null };
@@ -221,6 +236,7 @@ export class LocalRepository implements KoiroRepository {
     const nickname = value.trim();
     if (!nickname || nickname.length > MAX_NICKNAME) throw new AppError(`ニックネームは1〜${MAX_NICKNAME}文字で入力してください。`);
     rejectContact(findContact(nickname));
+    if (/運営|公式|koiro|コイロ/i.test(nickname.normalize("NFKC"))) throw new AppError("運営と間違えやすいニックネームは使えません。");
     return nickname;
   }
 
@@ -496,11 +512,18 @@ export class LocalRepository implements KoiroRepository {
     };
   }
 
+  async getDailyThread() {
+    return this.getThread(dailyId(dateKey(this.now())));
+  }
+
   async listThreads(sort: ThreadSort, text: string): Promise<ThreadSummary[]> {
     const db = this.read();
     const me = this.memberOf(db);
     const needle = text.trim().toLowerCase();
+    // 今日のお題は先頭に別に出すので、さがしたときとお気に入りだけに入れる
+    const pinned = sort !== "favorite" && !needle ? dailyId(dateKey(this.now())) : null;
     return db.threads
+      .filter((t) => t.id !== pinned)
       .filter((t) => !needle || [t.title, t.body, TOPICS[t.topic].label].some((v) => v.toLowerCase().includes(needle)))
       .flatMap((t) => this.threadView(db, me, t) ?? [])
       .filter((t) => sort !== "favorite" || t.favorite)
@@ -597,7 +620,7 @@ export class LocalRepository implements KoiroRepository {
   async report(targetId: string, reason: ReportReason, detail: string, ref?: PostRef) {
     this.write((db) => {
       const me = this.memberOf(db);
-      if (!this.profileOf(db, targetId) || targetId === me.id) throw new AppError("通報の対象が見つかりません。");
+      if (!this.profileOf(db, targetId) || targetId === me.id || targetId === OFFICIAL.id) throw new AppError("通報の対象が見つかりません。");
       const target = ref && this.postOf(db, ref);
       if (ref && target?.authorId !== targetId) throw new AppError("通報の対象が見つかりません。");
       const post = ref && target ? { post: { ...ref, quote: target.text } } : {};
@@ -606,6 +629,7 @@ export class LocalRepository implements KoiroRepository {
   }
 
   async block(targetId: string) {
+    if (targetId === OFFICIAL.id) throw new AppError("運営はブロックできません。");
     this.write((db) => {
       const me = this.memberOf(db);
       const at = this.now().toISOString();

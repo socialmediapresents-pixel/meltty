@@ -50,7 +50,7 @@ $$;
 
 create table profiles (
   id uuid primary key references accounts (id) on delete cascade,
-  nickname text not null check (char_length(nickname) between 1 and 12 and not has_contact(nickname)),
+  nickname text not null check (char_length(nickname) between 1 and 12 and not has_contact(nickname) and plain_text(nickname) !~* '運営|公式|koiro|コイロ'),
   avatar text not null check (char_length(avatar) between 1 and 20),
   -- 非公開ストレージ上の場所。運営が許可するまで、ほかの会員には返さない
   photo_path text check (char_length(photo_path) <= 200),
@@ -127,12 +127,15 @@ create table threads (
   topic text not null check (char_length(topic) between 1 and 20),
   title text not null check (char_length(btrim(title)) between 1 and 40 and not has_contact(title) and not has_solicitation(title)),
   body text not null check (char_length(btrim(body)) between 1 and 500 and not has_contact(body) and not has_solicitation(body)),
-  author_id uuid not null references accounts (id) on delete cascade,
+  -- 運営が出す「今日のお題」だけ、投稿者が空で日付が入る。会員は daily_on を書き込めない
+  author_id uuid references accounts (id) on delete cascade,
+  daily_on date unique,
   photo_path text check (char_length(photo_path) <= 200),
   photo_approved boolean not null default false,
   reply_count integer not null default 0,
   created_at timestamptz not null default now(),
-  last_at timestamptz not null default now()
+  last_at timestamptz not null default now(),
+  check ((author_id is null) = (daily_on is not null))
 );
 create index threads_popular_idx on threads (reply_count desc, created_at desc);
 create index threads_newest_idx on threads (created_at desc);
@@ -236,6 +239,11 @@ language sql stable security definer set search_path = '' as $$
     and not exists (select 1 from public.blocks b where (b.from_id = (select auth.uid()) and b.to_id = author) or (b.from_id = author and b.to_id = (select auth.uid())))
 $$;
 
+create function can_see_thread(author uuid, daily date) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select case when daily is not null then public.is_verified_member() else public.can_see(author) end
+$$;
+
 -- 契約中か、登録から1か月（日本時間の日付で数える）の無料期間中か
 create function is_premium(member uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
@@ -262,15 +270,15 @@ create trigger posts_photo_limit before insert on posts for each row execute fun
 
 -- 掲示板の一覧。sort は popular / newest / favorite
 create function list_threads(sort text, search text default '', batch integer default 30)
-returns table (id uuid, topic text, title text, reply_count integer, last_at timestamptz, created_at timestamptz, favorite boolean, photo_path text)
+returns table (id uuid, topic text, title text, reply_count integer, last_at timestamptz, created_at timestamptz, favorite boolean, photo_path text, daily_on date)
 language sql stable security definer set search_path = '' as $$
   select t.id, t.topic, t.title, t.reply_count, t.last_at, t.created_at, f.member_id is not null,
-    case when t.photo_approved or t.author_id = (select auth.uid()) then t.photo_path end
+    case when t.photo_approved or t.author_id = (select auth.uid()) then t.photo_path end, t.daily_on
   from public.threads t
   left join public.favorites f on f.thread_id = t.id and f.member_id = (select auth.uid())
   where (sort <> 'favorite' or f.member_id is not null)
     and (search = '' or strpos(lower(t.title || ' ' || t.body), lower(search)) > 0)
-    and public.can_see(t.author_id)
+    and public.can_see_thread(t.author_id, t.daily_on)
   order by case when sort = 'popular' then t.reply_count end desc nulls last, t.created_at desc
   limit least(greatest(batch, 1), 50)
 $$;
@@ -296,7 +304,7 @@ create function post_photos(target_thread uuid) returns table (post_id bigint, p
 language sql stable security definer set search_path = '' as $$
   select r.id, r.photo_path from public.posts r join public.threads t on t.id = r.thread_id
   where r.thread_id = target_thread and r.photo_path is not null
-    and (public.is_admin() or (public.can_see(t.author_id) and public.can_see(r.author_id) and (r.photo_approved or r.author_id = (select auth.uid()))))
+    and (public.is_admin() or (public.can_see_thread(t.author_id, t.daily_on) and public.can_see(r.author_id) and (r.photo_approved or r.author_id = (select auth.uid()))))
 $$;
 
 create function review_post_photo(target_post bigint, seen_path text, approve boolean) returns void
@@ -552,12 +560,12 @@ alter table ad_daily_stats enable row level security;
 -- 既定の権限をいったん外し、必要なものだけ与える
 revoke all on all tables in schema public from anon, authenticated;
 revoke execute on all functions in schema public from public, anon, authenticated;
-grant execute on function is_admin, is_verified_member, plain_text, has_contact, has_solicitation, can_see, list_threads, thread_photo, thread_authors, review_thread_photo, post_photos, review_post_photo, pending_photos, can_chat, start_talk, search_members, start_talk_with, leave_queue, end_talk, mark_read, talk_partners, review_photo, withdraw, record_ad_event to authenticated;
+grant execute on function is_admin, is_verified_member, plain_text, has_contact, has_solicitation, can_see, can_see_thread, list_threads, thread_photo, thread_authors, review_thread_photo, post_photos, review_post_photo, pending_photos, can_chat, start_talk, search_members, start_talk_with, leave_queue, end_talk, mark_read, talk_partners, review_photo, withdraw, record_ad_event to authenticated;
 
 grant select on accounts, profiles, talk_queue, talks, messages, blocks, subscriptions, daily_usage, favorites, reports, ads, ad_daily_stats to authenticated;
 -- 許可前の写真の場所が漏れないよう、threads と posts の photo_path は直接読ませない
 grant select (id, thread_id, author_id, body, created_at) on posts to authenticated;
-grant select (id, topic, title, body, author_id, reply_count, created_at, last_at) on threads to authenticated;
+grant select (id, topic, title, body, author_id, daily_on, reply_count, created_at, last_at) on threads to authenticated;
 grant update (status) on accounts to authenticated;
 grant insert (id, nickname, avatar, photo_path, bio, topics, prefecture), update (nickname, avatar, photo_path, bio, topics, prefecture) on profiles to authenticated;
 grant insert (talk_id, sender_id, body) on messages to authenticated;
@@ -589,7 +597,7 @@ create policy blocks_delete on blocks for delete to authenticated using (from_id
 create policy subscriptions_read on subscriptions for select to authenticated using (member_id = (select auth.uid()) or (select is_admin()));
 create policy daily_usage_read on daily_usage for select to authenticated using (member_id = (select auth.uid()));
 
-create policy threads_read on threads for select to authenticated using (can_see(author_id) or (select is_admin()));
+create policy threads_read on threads for select to authenticated using (can_see_thread(author_id, daily_on) or (select is_admin()));
 create policy threads_insert on threads for insert to authenticated with check (author_id = (select auth.uid()) and (select is_verified_member()));
 create policy threads_delete on threads for delete to authenticated using ((author_id = (select auth.uid()) and (select is_verified_member())) or (select is_admin()));
 

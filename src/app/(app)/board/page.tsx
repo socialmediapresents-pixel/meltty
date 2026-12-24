@@ -4,12 +4,14 @@ import { MessagesSquare, Plus, Search, Star } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { DailyCard, OfficialBadge } from "@/components/official";
 import { LimitError, QuotaNote } from "@/components/plan";
 import { PhotoButton } from "@/components/photo-button";
 import { Sheet } from "@/components/sheet";
 import { TopicIcon } from "@/components/topic-icon";
 import { Button, Field, Loading } from "@/components/ui";
 import { MAX_MESSAGE, MAX_THREAD_TITLE, TOPICS, TOPIC_IDS, type TopicId } from "@/lib/constants";
+import { OFFICIAL } from "@/lib/daily";
 import { getRepository } from "@/lib/data";
 import { formatAgo } from "@/lib/date";
 import { THREAD_SORTS, type ThreadSort, type ThreadSummary } from "@/lib/types";
@@ -35,6 +37,7 @@ export default function BoardPage() {
         </div>
       </div>
       <div className="flex-1 overflow-y-auto px-4 pb-6">
+        {sort !== "favorite" && !text && <DailyCard />}
         {!threads ? <Loading /> : threads.length === 0 ? <p className="py-6 text-sm text-ink-soft">{text ? "見つかりませんでした。" : sort === "favorite" ? "☆を押したスレッドが、ここに並びます。" : "まだスレッドはありません。"}</p> : (
           <ul className="divide-y divide-line">{threads.map((t) => <ThreadRow key={t.thread.id} item={t} />)}</ul>
         )}
@@ -51,7 +54,7 @@ function ThreadRow({ item: { thread, replies, lastAt, favorite } }: { item: Thre
         {thread.photo ? <span role="img" aria-label="スレッドの写真" className="h-17 w-22 shrink-0 rounded-xl bg-lilac bg-cover bg-center" style={{ backgroundImage: `url("${thread.photo}")` }} /> : <span className="flex h-17 w-22 shrink-0 flex-col items-center justify-center gap-1 rounded-xl bg-linear-to-br from-[#fbdbe9] to-[#ddd0fb] text-violet"><TopicIcon topic={thread.topic} className="size-6" /><span className="text-[11px] font-bold text-ink">{TOPICS[thread.topic].label}</span></span>}
         <span className="min-w-0 flex-1">
           <span className="line-clamp-2 text-[15px] leading-snug font-bold">{thread.title}</span>
-          <span className="mt-1.5 flex items-center gap-3 text-xs text-ink-soft">{thread.photo && <span className="truncate">{TOPICS[thread.topic].label}</span>}<span className="flex items-center gap-1"><MessagesSquare aria-hidden className="size-3.5" /><span className="sr-only">返信</span>{replies}</span><time className="shrink-0">{formatAgo(lastAt, new Date())}</time></span>
+          <span className="mt-1.5 flex items-center gap-3 text-xs text-ink-soft">{thread.authorId === OFFICIAL.id && <OfficialBadge />}{thread.photo && <span className="truncate">{TOPICS[thread.topic].label}</span>}<span className="flex items-center gap-1"><MessagesSquare aria-hidden className="size-3.5" /><span className="sr-only">返信</span>{replies}</span><time className="shrink-0">{formatAgo(lastAt, new Date())}</time></span>
         </span>
       </Link>
       <button type="button" aria-label="お気に入り" aria-pressed={favorite} onClick={() => getRepository().toggleFavorite(thread.id)} className="grid size-11 shrink-0 place-items-center text-violet"><Star className="size-5" fill={favorite ? "currentColor" : "none"} /></button>

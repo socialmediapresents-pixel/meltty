@@ -360,3 +360,21 @@ test("都道府県と趣味で相手をさがして話せる。性別ではさ�
   await page.goto("/me/edit");
   await expect(page.getByLabel("都道府県（任意）")).toHaveValue("沖縄県");
 });
+
+test("トークタイムのお知らせが時間で変わり、公式の今日のお題に返信できる", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2027-01-10T20:30:00+09:00"));
+  await login(page, "会員A");
+  await expect(page.getByTestId("talk-time")).toContainText("今夜21時からトークタイム");
+  await page.clock.setFixedTime(new Date("2027-01-10T21:30:00+09:00"));
+  await page.reload();
+  await expect(page.getByTestId("talk-time")).toContainText("いまはトークタイムです");
+  await page.goto("/board");
+  await page.getByTestId("daily").click();
+  await expect(page.getByTestId("post")).toContainText("公式");
+  await expect(page.getByRole("button", { name: "この投稿を通報・ブロック" })).toHaveCount(0);
+  await page.getByLabel("返信", { exact: true }).fill("書いてみました");
+  await page.getByRole("button", { name: "送信" }).click();
+  await expect(page.getByTestId("post")).toHaveCount(2);
+  await page.getByRole("link", { name: "戻る" }).click();
+  await expect(page.getByTestId("daily")).toContainText("返信1件");
+});

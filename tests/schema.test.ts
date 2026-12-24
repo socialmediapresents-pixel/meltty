@@ -212,6 +212,19 @@ describe("Supabase 用スキーマ", () => {
     await expect(as(ME, "select start_talk('music')")).rejects.toThrow("talk limit");
   });
 
+  it("今日のお題は運営だけが出せて、会員は読んで返信できる", async () => {
+    await expect(as(TARO, "insert into threads (topic, title, body, daily_on) values ('chat', 'お題', 'どうぞ', '2027-01-01')")).rejects.toThrow("permission denied");
+    await expect(as(TARO, "insert into threads (topic, title, body) values ('chat', 'お題', 'どうぞ')")).rejects.toThrow();
+    const [daily] = (await db.query<{ id: string }>("insert into threads (topic, title, body, daily_on) values ('chat', '今日のお題です', 'どうぞ', '2027-01-01') returning id")).rows;
+    expect(await as(TARO, "select daily_on from list_threads('newest', '今日のお題です')")).toHaveLength(1);
+    await as(TARO, "insert into posts (thread_id, author_id, body) values ($1, $2, '書きました')", [daily!.id, TARO]);
+    expect(await as(MINOR, "select id from threads")).toHaveLength(0);
+    await as(TARO, "delete from threads where id = $1", [daily!.id]);
+    expect(await as(TARO, "select id from threads where daily_on is not null")).toHaveLength(1);
+    await expect(as(TARO, "update profiles set nickname = 'Koiro運営' where id = $1", [TARO])).rejects.toThrow("check constraint");
+    await db.query("delete from threads where id = $1", [daily!.id]);
+  });
+
   it("年齢確認前の人は何もできず、自分で確認済みにもできない", async () => {
     await expect(as(MINOR, "select start_talk('movie')")).rejects.toThrow();
     await expect(as(MINOR, "update accounts set age_verified_at = now()")).rejects.toThrow();

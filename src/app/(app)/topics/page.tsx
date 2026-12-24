@@ -3,6 +3,7 @@
 import { ChevronRight, Search, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { TalkTimeCard } from "@/components/official";
 import { LimitError, QuotaNote } from "@/components/plan";
 import { useStartTalk } from "@/components/start-talk";
 import { TopicIcon } from "@/components/topic-icon";
@@ -25,6 +26,7 @@ export default function TopicsPage() {
       <div className="flex-1 overflow-y-auto px-4 pt-2 pb-5">
         <h1 className="text-2xl font-bold">今日は、何を話しますか？</h1>
         <p className="mt-1.5 mb-4 text-sm text-ink-soft">話題を選ぶと、話せる人と1対1でつながります。<br /><QuotaNote kind="talks" /></p>
+        <TalkTimeCard />
         <LimitError>{error}</LimitError>
         <ul className="mt-4 grid grid-cols-2 gap-3">
           {TOPIC_IDS.map((id) => (

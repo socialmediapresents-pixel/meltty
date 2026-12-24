@@ -83,6 +83,8 @@ export interface KoiroRepository {
   markRead(talkId: string): Promise<void>;
 
   /** 掲示板。会員全員が読み書きする。投稿者と1対1のトークを始める手段は用意しない */
+  /** 運営が毎日1つ出すお題。一覧とは別に、先頭に出す */
+  getDailyThread(): Promise<ThreadSummary | null>;
   listThreads(sort: ThreadSort, text: string): Promise<ThreadSummary[]>;
   getThread(threadId: string): Promise<ThreadDetail | null>;
   createThread(input: ThreadInput): Promise<string>;

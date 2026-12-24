@@ -5,12 +5,14 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { Avatar } from "@/components/avatar";
+import { OfficialBadge } from "@/components/official";
 import { LimitError, QuotaNote } from "@/components/plan";
 import { PhotoButton } from "@/components/photo-button";
 import { SafetySheet } from "@/components/safety";
 import { Sheet } from "@/components/sheet";
 import { Button, Loading, buttonClass } from "@/components/ui";
 import { MAX_MESSAGE, TOPICS } from "@/lib/constants";
+import { OFFICIAL } from "@/lib/daily";
 import { getRepository } from "@/lib/data";
 import { formatAgo } from "@/lib/date";
 import type { PostRef, PublicProfile } from "@/lib/types";
@@ -87,7 +89,7 @@ export default function ThreadPage() {
             <li key={entry.ref.postId ?? "first"} className="flex gap-3 py-3.5" data-testid="post">
               <Avatar id={entry.author.avatar} photo={entry.author.photo} className="size-10" />
               <div className="min-w-0 flex-1">
-                <p className="flex items-baseline gap-2 text-xs text-ink-soft"><b className="truncate text-sm text-ink">{entry.author.nickname}</b>{i === 0 && <span className="shrink-0 rounded bg-lilac px-1.5">作った人</span>}<time className="shrink-0">{formatAgo(entry.at, new Date())}</time></p>
+                <p className="flex items-baseline gap-2 text-xs text-ink-soft"><b className="truncate text-sm text-ink">{entry.author.nickname}</b>{entry.author.id === OFFICIAL.id ? <OfficialBadge /> : i === 0 && <span className="shrink-0 rounded bg-lilac px-1.5">作った人</span>}<time className="shrink-0">{formatAgo(entry.at, new Date())}</time></p>
                 <p className="mt-1 text-[15px] leading-relaxed whitespace-pre-wrap">{entry.body}</p>
                 {entry.photo && (
                   <figure className="mt-2">
@@ -96,7 +98,7 @@ export default function ThreadPage() {
                   </figure>
                 )}
               </div>
-              <button type="button" aria-label={entry.mine ? "この投稿を消す" : "この投稿を通報・ブロック"} onClick={() => setSelected(entry)} className="-mt-2 -mr-2 grid size-11 shrink-0 place-items-center text-ink-soft"><Ellipsis className="size-5" /></button>
+              {entry.author.id !== OFFICIAL.id && <button type="button" aria-label={entry.mine ? "この投稿を消す" : "この投稿を通報・ブロック"} onClick={() => setSelected(entry)} className="-mt-2 -mr-2 grid size-11 shrink-0 place-items-center text-ink-soft"><Ellipsis className="size-5" /></button>}
             </li>
           ))}
         </ol>
