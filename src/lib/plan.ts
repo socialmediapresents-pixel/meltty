@@ -6,11 +6,13 @@ import type { Account, DailyUsage } from "./types";
 export const LIMIT_HINT = "続きは明日になってから、またはプレミアムプランでどうぞ。";
 
 export interface PlanStatus {
-  /** 無制限で使えるか。登録から1か月の無料期間も含む */
+  /** 無制限で使えるか。全員無料の期間と、登録から1か月の無料期間も含む */
   premium: boolean;
+  /** 会員が目標の人数になるまでの、全員無料の期間中 */
+  campaign: boolean;
   /** 登録から1か月の無料期間中で、まだ申し込んでいない */
   trial: boolean;
-  /** 次の更新日。解約済みと無料期間中は、無料プランに戻る日 */
+  /** 次の更新日。解約済みと無料期間中は、無料プランに戻る日。全員無料の間は決まっていないので null */
   periodEnd: string | null;
   cancelled: boolean;
   /** 今日の残り。プレミアムは無制限なので null */
@@ -29,15 +31,16 @@ export function usageOn(me: Account, today: string): DailyUsage {
   return me.usage?.date === today ? me.usage : { date: today, talks: 0, photos: 0 };
 }
 
-export function planStatus(me: Account, today: string): PlanStatus {
+export function planStatus(me: Account, today: string, campaign: boolean): PlanStatus {
   const plan = me.premium;
-  const paid = Boolean(plan && (!plan.endsAt || today < plan.endsAt));
+  const paid = Boolean(!campaign && plan && (!plan.endsAt || today < plan.endsAt));
   const trialEnd = addMonths(dateKey(new Date(me.createdAt)), 1);
-  const trial = !paid && today < trialEnd;
-  const premium = paid || trial;
+  const trial = !campaign && !paid && today < trialEnd;
+  const premium = campaign || paid || trial;
   const used = usageOn(me, today);
   return {
     premium,
+    campaign,
     trial,
     periodEnd: trial ? trialEnd : paid && plan ? (plan.endsAt ?? nextRenewal(plan.since, today)) : null,
     cancelled: paid && Boolean(plan?.endsAt),

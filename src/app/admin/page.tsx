@@ -21,7 +21,7 @@ export default function AdminHome() {
   const reaching = revenue.forecast >= revenue.goal;
   const tiles = [
     ["今月の新規会員", `${count(data.newThisMonth)}人`], ["続いているトーク", `${count(data.talks)}件`],
-    ["プレミアム会員", `${count(data.premiumMembers)}人`], ["月額の売上（手数料前）", `${yen(data.premiumMembers * PREMIUM_PRICE)} / 月`],
+    ["プレミアム会員", data.campaign ? "全員無料の期間中" : `${count(data.premiumMembers)}人`], ["月額の売上（手数料前）", `${yen(data.premiumMembers * PREMIUM_PRICE)} / 月`],
     ["今月の広告表示", `${count(revenue.impressions)}回`], ["今月のクリック", `${count(revenue.clicks)}回`],
   ];
   return (

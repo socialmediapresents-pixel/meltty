@@ -39,6 +39,8 @@ export interface AdminOverview {
   members: number;
   activeMembers: number;
   pendingPhotos: number;
+  /** 会員が目標の人数になるまでの、全員無料の期間中か */
+  campaign: boolean;
   /** 申し込んだ会員だけ。無料期間中の人は含まない */
   premiumMembers: number;
   newThisMonth: number;

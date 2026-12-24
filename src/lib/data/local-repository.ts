@@ -1,6 +1,6 @@
 import { adPerformance, isAdRunning, isTalkAdDue, revenueReport } from "../ads";
 import {
-  AVATARS, PREFECTURES, FREE_PHOTOS_PER_DAY, FREE_TALKS_PER_DAY, DEMO_EMAIL_DOMAIN, DEMO_PASSWORD, MAX_BIO, MAX_MESSAGE, MAX_NICKNAME, MAX_THREADS_PER_DAY, MAX_THREAD_TITLE, MAX_TOPICS, MIN_AGE,
+  AVATARS, PREFECTURES, FREE_PHOTOS_PER_DAY, FREE_TALKS_PER_DAY, DEMO_EMAIL_DOMAIN, DEMO_PASSWORD, MAX_BIO, MAX_MESSAGE, MAX_NICKNAME, MAX_THREADS_PER_DAY, MAX_THREAD_TITLE, MAX_TOPICS, MEMBER_GOAL, MIN_AGE,
   TALKS_PER_AD, TOPICS, isTopic, type TopicId,
 } from "../constants";
 import { findContact, findSplitPhone, isSolicitation } from "../contact-guard";
@@ -35,6 +35,8 @@ interface Db {
   reports: Report[];
   ads: Ad[];
   adStats: AdDailyStat[];
+  /** 会員が目標の人数になり、全員無料の期間が終わったか。退会で人数が減っても戻さない */
+  campaignEnded?: boolean;
 }
 
 export interface LocalRepositoryOptions {
@@ -42,6 +44,8 @@ export interface LocalRepositoryOptions {
   now?: () => Date;
   members?: SeedMember[];
   replyDelayMs?: number;
+  /** 会員がこの人数になるまで全員無料 */
+  campaignGoal?: number;
 }
 
 const REPLIES = [
@@ -116,15 +120,17 @@ export class LocalRepository implements KoiroRepository {
   private readonly seeds: SeedMember[];
   private readonly seedById: Map<string, SeedMember>;
   private readonly replyDelayMs: number;
+  private readonly campaignGoal: number;
   private readonly listeners = new Set<() => void>();
   private cache: { raw: string; db: Db } | null = null;
 
-  constructor({ storage, now = () => new Date(), members = createSeedMembers(), replyDelayMs = 1800 }: LocalRepositoryOptions) {
+  constructor({ storage, now = () => new Date(), members = createSeedMembers(), replyDelayMs = 1800, campaignGoal = MEMBER_GOAL }: LocalRepositoryOptions) {
     this.storage = storage;
     this.now = now;
     this.seeds = members;
     this.seedById = new Map(members.map((m) => [m.id, m]));
     this.replyDelayMs = replyDelayMs;
+    this.campaignGoal = campaignGoal;
   }
 
   // ---- 保存と通知 ----
@@ -176,6 +182,7 @@ export class LocalRepository implements KoiroRepository {
   private write<T>(change: (db: Db) => T): T {
     const db = structuredClone(this.read());
     const result = change(db);
+    if (!this.isCampaign(db)) db.campaignEnded = true;
     this.persist(db);
     this.notify();
     return result;
@@ -329,14 +336,15 @@ export class LocalRepository implements KoiroRepository {
   // ---- プラン ----
 
   async getPlan() {
-    return planStatus(this.memberOf(this.read()), dateKey(this.now()));
+    return this.planOf(this.read());
   }
 
   async startPremium() {
     this.write((db) => {
       const me = this.memberOf(db);
       const today = dateKey(this.now());
-      const plan = planStatus(me, today);
+      const plan = planStatus(me, today, this.isCampaign(db));
+      if (plan.campaign) throw new AppError(`いまは全員無料です。会員が${MEMBER_GOAL.toLocaleString("ja-JP")}人になってから申し込めます。`);
       if (plan.trial) throw new AppError("いまは無料期間中です。終わってから申し込めます。");
       if (plan.premium && me.premium) me.premium.endsAt = null;
       else me.premium = { since: today, endsAt: null };
@@ -347,20 +355,28 @@ export class LocalRepository implements KoiroRepository {
     this.write((db) => {
       const me = this.memberOf(db);
       const today = dateKey(this.now());
-      const plan = planStatus(me, today);
-      if (!me.premium || !plan.premium || plan.trial) throw new AppError("プレミアムプランは利用していません。");
+      const plan = planStatus(me, today, this.isCampaign(db));
+      if (!me.premium || !plan.premium || plan.trial || plan.campaign) throw new AppError("プレミアムプランは利用していません。");
       me.premium.endsAt ??= nextRenewal(me.premium.since, today);
     });
   }
 
-  private checkQuota(me: Account, kind: "talks" | "photos") {
-    const plan = planStatus(me, dateKey(this.now()));
+  private planOf(db: Db) {
+    return planStatus(this.memberOf(db), dateKey(this.now()), this.isCampaign(db));
+  }
+
+  private isCampaign(db: Db) {
+    return !db.campaignEnded && this.seeds.length + db.accounts.filter((a) => a.role === "member").length < this.campaignGoal;
+  }
+
+  private checkQuota(db: Db, me: Account, kind: "talks" | "photos") {
+    const plan = planStatus(me, dateKey(this.now()), this.isCampaign(db));
     if (kind === "talks" && plan.talksLeft === 0) throw new AppError(`無料で始められる新しいトークは、1日${FREE_TALKS_PER_DAY}人までです。${LIMIT_HINT}`);
     if (kind === "photos" && plan.photosLeft === 0) throw new AppError(`無料で送れる写真は、1日${FREE_PHOTOS_PER_DAY}枚までです。${LIMIT_HINT}`);
   }
 
-  private useQuota(me: Account, kind: "talks" | "photos") {
-    this.checkQuota(me, kind);
+  private useQuota(db: Db, me: Account, kind: "talks" | "photos") {
+    this.checkQuota(db, me, kind);
     const used = usageOn(me, dateKey(this.now()));
     me.usage = { ...used, [kind]: used[kind] + 1 };
   }
@@ -373,7 +389,8 @@ export class LocalRepository implements KoiroRepository {
    */
   async startTalk(topic: TopicId): Promise<StartedTalk> {
     if (!isTopic(topic)) throw new AppError("話題を選んでください。");
-    this.checkQuota(this.memberOf(this.read()), "talks");
+    const before = this.read();
+    this.checkQuota(before, this.memberOf(before), "talks");
     await new Promise((resolve) => setTimeout(resolve, this.replyDelayMs));
     return this.write((db) => {
       const me = this.memberOf(db);
@@ -393,7 +410,7 @@ export class LocalRepository implements KoiroRepository {
   }
 
   private openNewTalk(db: Db, me: Account, partner: string, topic: TopicId): StartedTalk {
-    this.useQuota(me, "talks");
+    this.useQuota(db, me, "talks");
     const at = this.now().toISOString();
     const talk: Talk = { id: newId(), topic, memberIds: [me.id, partner], createdAt: at, closedAt: null, lastReadAt: {} };
     db.talks.push(talk);
@@ -558,7 +575,7 @@ export class LocalRepository implements KoiroRepository {
       if (db.threads.filter((t) => t.authorId === me.id && dateKey(new Date(t.createdAt)) === today).length >= MAX_THREADS_PER_DAY) {
         throw new AppError(`スレッドを作れるのは1日${MAX_THREADS_PER_DAY}個までです。`);
       }
-      if (input.photo) this.useQuota(me, "photos");
+      if (input.photo) this.useQuota(db, me, "photos");
       const created: Thread = { id: newId(), topic: input.topic, title, body, photo: input.photo, photoApproved: false, authorId: me.id, createdAt: this.now().toISOString(), favoritedBy: [] };
       db.threads.push(created);
       return created;
@@ -585,7 +602,7 @@ export class LocalRepository implements KoiroRepository {
       const me = this.memberOf(db);
       this.visibleThread(db, me, threadId);
       rejectContact(findSplitPhone(db.posts.filter((p) => p.threadId === threadId && p.authorId === me.id).map((p) => p.body), text));
-      if (photo) this.useQuota(me, "photos");
+      if (photo) this.useQuota(db, me, "photos");
       db.posts.push({ id: newId(), threadId, authorId: me.id, body: text, photo, photoApproved: false, at: this.now().toISOString() });
     });
   }
@@ -694,9 +711,10 @@ export class LocalRepository implements KoiroRepository {
     const months = [...new Set([...db.adStats.map((s) => s.date.slice(0, 7)), month])].sort().reverse();
     return {
       members: people.length,
+      campaign: this.isCampaign(db),
       premiumMembers: db.accounts.filter((a) => {
-        const plan = planStatus(a, dateKey(this.now()));
-        return a.role === "member" && a.status === "active" && plan.premium && !plan.trial;
+        const plan = planStatus(a, dateKey(this.now()), this.isCampaign(db));
+        return a.role === "member" && a.status === "active" && plan.premium && !plan.trial && !plan.campaign;
       }).length,
       pendingPhotos: this.pendingPhotos(db).length,
       activeMembers: people.filter((p) => this.statusOf(db, p.id) === "active").length,

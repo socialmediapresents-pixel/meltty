@@ -44,7 +44,7 @@ test("会員登録から年齢確認、プロフィール登録を経て、話�
   await expect(page.getByRole("heading", { name: "今日は、何を話しますか？" })).toBeVisible();
   await expect(page.getByTestId("quota")).toHaveCount(0);
   await page.goto("/premium");
-  await expect(page.getByTestId("plan-status")).toContainText("プレミアムを無料で体験中です");
+  await expect(page.getByTestId("plan-status")).toContainText("いまは全員、プレミアム無料です");
   await expect(page.getByRole("button", { name: /申し込み/ })).toHaveCount(0);
 });
 
@@ -310,6 +310,10 @@ test("返信に写真を付けると確認中になり、許可後にほかの�
 
 test("上限に達するとプランを案内し、申し込むと続けられ、解約もできる", async ({ page }) => {
   await login(page, "会員A");
+  await expect(page.getByTestId("quota")).toHaveCount(0);
+  // 会員が1,000人になり、全員無料が終わった後の状態にする
+  await page.evaluate(() => localStorage.setItem("koiro-demo-v5", JSON.stringify({ ...JSON.parse(localStorage.getItem("koiro-demo-v5")!), campaignEnded: true })));
+  await page.reload();
   await expect(page.getByTestId("quota")).toHaveText("新しいトークは、今日あと3人です。");
   for (let i = 0; i < 3; i++) {
     await startTalk(page, "ペット");
@@ -378,4 +382,18 @@ test("トークタイムのお知らせが時間で変わり、公式の今日�
   await expect(page.getByTestId("post")).toHaveCount(2);
   await page.getByRole("link", { name: "戻る" }).click();
   await expect(page.getByTestId("daily")).toContainText("返信1件");
+});
+
+test("お知らせページは横にはみ出さず、入力欄がなく、規約へ進める", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "お知らせページ" }).click();
+  await expect(page.getByRole("heading", { name: /1,000人になるまで/ })).toBeVisible();
+  await expect(page.locator("input, textarea, select")).toHaveCount(0);
+  await expect(page.getByText("公式SNSは準備中です。")).toBeVisible();
+  for (const width of [320, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), String(width)).toBeLessThanOrEqual(0);
+  }
+  await page.getByRole("link", { name: "利用規約（下書き）" }).click();
+  await expect(page).toHaveURL(/legal/);
 });

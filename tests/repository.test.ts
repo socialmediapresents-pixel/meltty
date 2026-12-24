@@ -20,7 +20,8 @@ class MemoryStorage {
 let now = NOW;
 let storage: MemoryStorage;
 let repo: LocalRepository;
-const create = (members = createSeedMembers()) => new LocalRepository({ storage, now: () => now, members, replyDelayMs: 10 });
+/** 回数の上限も確かめるため、ふだんは全員無料が終わった状態で試す */
+const create = (members = createSeedMembers(), campaignGoal = 0) => new LocalRepository({ storage, now: () => now, members, replyDelayMs: 10, campaignGoal });
 beforeEach(() => {
   storage = new MemoryStorage();
   now = NOW;
@@ -249,7 +250,7 @@ describe("プラン", () => {
     await expect(repo.cancelPremium()).rejects.toThrow("利用していません");
     await repo.startPremium();
     for (let i = 0; i < 5; i++) await repo.startTalk("food");
-    expect(await repo.getPlan()).toEqual({ premium: true, trial: false, periodEnd: "2027-01-21", cancelled: false, talksLeft: null, photosLeft: null });
+    expect(await repo.getPlan()).toEqual({ premium: true, campaign: false, trial: false, periodEnd: "2027-01-21", cancelled: false, talksLeft: null, photosLeft: null });
     now = new Date("2027-01-21T03:00:00Z");
     expect(await repo.getPlan()).toMatchObject({ premium: true, periodEnd: "2027-02-21" });
     await repo.cancelPremium();
@@ -261,9 +262,23 @@ describe("プラン", () => {
     expect((await repo.getOverview()).premiumMembers).toBe(0);
   });
 
+  it("会員が目標の人数になるまでは全員無料で、一度終わったら人数が減っても戻らない", async () => {
+    repo = create([], 4); // デモ会員2人がいる
+    await login("demo-a");
+    expect(await repo.getPlan()).toEqual({ premium: true, campaign: true, trial: false, periodEnd: null, cancelled: false, talksLeft: null, photosLeft: null });
+    await expect(repo.startPremium()).rejects.toThrow("全員無料");
+    await register("three");
+    expect(await repo.getPlan()).toMatchObject({ campaign: true });
+    await register("four");
+    expect(await repo.getPlan()).toMatchObject({ campaign: false, trial: true });
+    await repo.withdraw();
+    await login("demo-a");
+    expect(await repo.getPlan()).toMatchObject({ campaign: false, premium: false, talksLeft: 3 });
+  });
+
   it("登録から1か月は全員無制限で、終わると課金されずに無料へ戻る", async () => {
     await register("hana");
-    expect(await repo.getPlan()).toEqual({ premium: true, trial: true, periodEnd: "2027-01-21", cancelled: false, talksLeft: null, photosLeft: null });
+    expect(await repo.getPlan()).toEqual({ premium: true, campaign: false, trial: true, periodEnd: "2027-01-21", cancelled: false, talksLeft: null, photosLeft: null });
     for (let i = 0; i < 5; i++) await repo.startTalk("movie");
     await expect(repo.startPremium()).rejects.toThrow("無料期間中");
     await expect(repo.cancelPremium()).rejects.toThrow("利用していません");

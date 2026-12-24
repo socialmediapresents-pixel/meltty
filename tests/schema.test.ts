@@ -225,6 +225,20 @@ describe("Supabase 用スキーマ", () => {
     await db.query("delete from threads where id = $1", [daily!.id]);
   });
 
+  it("会員が目標の人数になると全員無料が終わり、終わるまでは上限がない", async () => {
+    const ME = id(400);
+    expect(await as(ME, "select is_campaign() c")).toEqual([{ c: false }]); // 5万人いるので、もう終わっている
+    await db.query("update campaign set ended_at = null, goal = 100000");
+    for (let i = 0; i < 4; i++) await as(ME, "select start_talk('music')");
+    await expect(as(ME, "update campaign set goal = 1")).rejects.toThrow("permission denied");
+    await db.query("update accounts set age_verified_at = now() where id = $1", [ME]);
+    expect(await as(ME, "select is_campaign() c")).toEqual([{ c: true }]);
+    await db.query("update campaign set goal = 1000");
+    await db.query("update accounts set age_verified_at = now() where id = $1", [ME]);
+    expect(await as(ME, "select is_campaign() c")).toEqual([{ c: false }]);
+    await expect(as(ME, "select start_talk('music')")).rejects.toThrow("talk limit");
+  });
+
   it("年齢確認前の人は何もできず、自分で確認済みにもできない", async () => {
     await expect(as(MINOR, "select start_talk('movie')")).rejects.toThrow();
     await expect(as(MINOR, "update accounts set age_verified_at = now()")).rejects.toThrow();

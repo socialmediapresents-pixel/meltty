@@ -244,10 +244,36 @@ language sql stable security definer set search_path = '' as $$
   select case when daily is not null then public.is_verified_member() else public.can_see(author) end
 $$;
 
--- 契約中か、登録から1か月（日本時間の日付で数える）の無料期間中か
+-- 会員が目標の人数になるまでの全員無料。一度終わったら、退会で人数が減っても戻さない
+create table campaign (
+  only_row boolean primary key default true check (only_row),
+  goal integer not null default 1000,
+  ended_at timestamptz
+);
+insert into campaign default values;
+
+create function is_campaign() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.campaign where ended_at is null)
+$$;
+
+create function end_campaign() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if public.is_campaign() then
+    update public.campaign set ended_at = now()
+    where ended_at is null and (select count(*) from public.accounts where role = 'member' and age_verified_at is not null) >= goal;
+  end if;
+  return null;
+end $$;
+-- 登録の時点ではまだ年齢確認前なので、数えるのは年齢確認が終わったときだけにする
+create trigger accounts_end_campaign after update of age_verified_at on accounts for each statement execute function end_campaign();
+
+-- 全員無料の期間中か、契約中か、登録から1か月（日本時間の日付で数える）の無料期間中か
 create function is_premium(member uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
-  select exists (select 1 from public.subscriptions where member_id = member and current_period_end > now())
+  select public.is_campaign()
+    or exists (select 1 from public.subscriptions where member_id = member and current_period_end > now())
     or exists (select 1 from public.accounts where id = member
       and (now() at time zone 'Asia/Tokyo')::date < (created_at at time zone 'Asia/Tokyo')::date + interval '1 month')
 $$;
@@ -548,6 +574,7 @@ alter table talk_queue enable row level security;
 alter table talks enable row level security;
 alter table messages enable row level security;
 alter table blocks enable row level security;
+alter table campaign enable row level security;
 alter table subscriptions enable row level security;
 alter table daily_usage enable row level security;
 alter table threads enable row level security;
@@ -560,7 +587,7 @@ alter table ad_daily_stats enable row level security;
 -- 既定の権限をいったん外し、必要なものだけ与える
 revoke all on all tables in schema public from anon, authenticated;
 revoke execute on all functions in schema public from public, anon, authenticated;
-grant execute on function is_admin, is_verified_member, plain_text, has_contact, has_solicitation, can_see, can_see_thread, list_threads, thread_photo, thread_authors, review_thread_photo, post_photos, review_post_photo, pending_photos, can_chat, start_talk, search_members, start_talk_with, leave_queue, end_talk, mark_read, talk_partners, review_photo, withdraw, record_ad_event to authenticated;
+grant execute on function is_admin, is_verified_member, plain_text, has_contact, has_solicitation, can_see, can_see_thread, is_campaign, list_threads, thread_photo, thread_authors, review_thread_photo, post_photos, review_post_photo, pending_photos, can_chat, start_talk, search_members, start_talk_with, leave_queue, end_talk, mark_read, talk_partners, review_photo, withdraw, record_ad_event to authenticated;
 
 grant select on accounts, profiles, talk_queue, talks, messages, blocks, subscriptions, daily_usage, favorites, reports, ads, ad_daily_stats to authenticated;
 -- 許可前の写真の場所が漏れないよう、threads と posts の photo_path は直接読ませない
