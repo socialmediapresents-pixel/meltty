@@ -29,7 +29,7 @@ export default function SignUpPage() {
           <Field label="パスワード" hint={`試作品では全員共通で ${DEMO_PASSWORD} です。`}><input className="field" type="text" autoComplete="off" required value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></Field>
           <Field label="ニックネーム"><input className="field" autoComplete="off" required maxLength={MAX_NICKNAME} value={form.nickname} placeholder="例：あおい" onChange={(e) => setForm({ ...form, nickname: e.target.value })} /></Field>
           <label className="flex items-start gap-3 text-sm leading-relaxed"><input type="checkbox" required checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-0.5 size-5 shrink-0 accent-violet" /><span>18歳以上で、<Link href="/legal" className="text-violet underline">利用規約とプライバシーポリシー（下書き）</Link>に同意します</span></label>
-          <label className="flex items-start gap-3 text-sm leading-relaxed"><input type="checkbox" required checked={noDating} onChange={(e) => setNoDating(e.target.checked)} className="mt-0.5 size-5 shrink-0 accent-violet" /><span>出会い目的やビジネスなどの勧誘には使わず、異性・同性を問わず、連絡先の交換や会う約束をしません。違反した場合、アカウントが永久に凍結されることに同意します</span></label>
+          <label className="flex items-start gap-3 text-sm leading-relaxed"><input type="checkbox" required checked={noDating} onChange={(e) => setNoDating(e.target.checked)} className="mt-0.5 size-5 shrink-0 accent-violet" /><span>出会い目的やビジネスなどの勧誘には使わず、異性・同性を問わず、連絡先の交換や会う約束をしません。違反した場合、アカウントが永久に凍結され、支払い済みの料金が返金されないことに同意します</span></label>
           <ErrorText>{error}</ErrorText>
           <Button type="submit" className="w-full">年齢確認へ進む</Button>
         </form>

@@ -323,6 +323,7 @@ test("上限に達するとプランを案内し、申し込むと続けられ�
   await page.getByRole("link", { name: "プレミアムプランを見る" }).click();
   await page.getByRole("button", { name: "申し込み内容を確認する" }).click();
   await expect(page.getByRole("dialog")).toContainText("月額980円（税込）");
+  await expect(page.getByRole("dialog")).toContainText("凍結された場合、支払い済みの料金は返金できません");
   await expect(page.getByRole("textbox")).toHaveCount(0);
   await page.getByRole("button", { name: /で申し込む/ }).click();
   await expect(page.getByTestId("plan-status")).toContainText("次の更新日は");
