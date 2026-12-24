@@ -50,7 +50,7 @@ describe("Supabase 用スキーマ", () => {
     const elapsed = performance.now() - started;
     expect(row?.t).toBeTruthy();
     const [partner] = await as(TARO, "select * from talk_partners()");
-    expect(Object.keys(partner!).sort()).toEqual(["avatar", "bio", "id", "nickname", "photo_path", "talk_id", "topic", "topics"]);
+    expect(Object.keys(partner!).sort()).toEqual(["avatar", "bio", "id", "nickname", "photo_path", "prefecture", "talk_id", "topic", "topics"]);
     console.info(`相手決め: ${elapsed.toFixed(0)}ms / 50,000人待ち`);
     expect(elapsed).toBeLessThan(1000);
   });
@@ -171,6 +171,36 @@ describe("Supabase 用スキーマ", () => {
     await photo();
     await db.query("update subscriptions set current_period_end = now() - interval '1 minute'");
     await expect(talk()).rejects.toThrow("talk limit");
+  });
+
+  it("都道府県と趣味でさがして話せる。5万人いても短時間で返る", async () => {
+    const [ME, OSAKA, OTHER] = [id(200), id(201), id(202)];
+    const search = (prefecture: string | null, topic: string | null) => as<{ id: string }>(ME, "select * from search_members($1, $2, 20)", [prefecture, topic]);
+    await as(OSAKA, "update profiles set prefecture = '大阪府', topics = '{music}' where id = $1", [OSAKA]);
+    await as(OTHER, "update profiles set prefecture = '大阪府', topics = '{food}' where id = $1", [OTHER]);
+    await expect(as(OTHER, "update profiles set prefecture = '大阪市北区' where id = $1", [OTHER])).rejects.toThrow("check constraint");
+    expect((await search("大阪府", null)).map((m) => m.id)).toEqual([OSAKA, OTHER]);
+    expect(Object.keys((await search("大阪府", "music"))[0]!).sort()).toEqual(["avatar", "bio", "id", "nickname", "photo_path", "prefecture", "topics"]);
+    expect(await as(MINOR, "select * from search_members(null, null, 20)")).toHaveLength(0);
+    const started = performance.now();
+    expect(await search(null, null)).toHaveLength(20);
+    const elapsed = performance.now() - started;
+    console.info(`会員さがし: ${elapsed.toFixed(0)}ms / 50,000人`);
+    expect(elapsed).toBeLessThan(1000);
+
+    const start = (target: string) => as<{ t: string }>(ME, "select start_talk_with($1, 'music') t", [target]);
+    expect((await start(OSAKA))[0]!.t).toBeTruthy();
+    await expect(start(OSAKA)).rejects.toThrow("not allowed");
+    await expect(start(ME)).rejects.toThrow("not allowed");
+    await expect(start(MINOR)).rejects.toThrow("not allowed");
+    expect((await search("大阪府", null)).map((m) => m.id)).toEqual([OTHER]);
+    await as(OTHER, "insert into blocks (from_id, to_id) values ($1, $2)", [OTHER, ME]);
+    expect(await search("大阪府", null)).toHaveLength(0);
+    await expect(start(OTHER)).rejects.toThrow("not allowed");
+    await start(id(203));
+    await start(id(204));
+    await expect(start(id(205))).rejects.toThrow("talk limit");
+    expect(await as(OSAKA, "select * from daily_usage")).toHaveLength(0);
   });
 
   it("年齢確認前の人は何もできず、自分で確認済みにもできない", async () => {

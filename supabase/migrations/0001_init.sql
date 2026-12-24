@@ -1,7 +1,7 @@
 -- Koiro 初期スキーマ（将来の Supabase 接続用。試作品では使わない）
 -- 方針:
 --   * 生年月日・権限・利用状態は accounts に置き、本人にも書き換えさせない
---   * 他人のプロフィールは関数経由で、ニックネーム・アイコン・ひとこと・話題だけを返す（性別・年齢・地域は扱わないか返さない）
+--   * 他人のプロフィールは関数経由で、ニックネーム・アイコン・ひとこと・話題・都道府県（任意）だけを返す（性別は扱わず、年齢は返さない）
 --   * トークの相手決め・広告集計は security definer の関数だけが書き込む
 
 create type account_status as enum ('active', 'suspended');
@@ -56,8 +56,11 @@ create table profiles (
   photo_path text check (char_length(photo_path) <= 200),
   photo_approved boolean not null default false,
   bio text not null default '' check (char_length(bio) <= 60 and not has_contact(bio)),
-  topics text[] not null default '{}' check (cardinality(topics) <= 5)
+  topics text[] not null default '{}' check (cardinality(topics) <= 5),
+  prefecture text check (prefecture in ('北海道','青森県','岩手県','宮城県','秋田県','山形県','福島県','茨城県','栃木県','群馬県','埼玉県','千葉県','東京都','神奈川県','新潟県','富山県','石川県','福井県','山梨県','長野県','岐阜県','静岡県','愛知県','三重県','滋賀県','京都府','大阪府','兵庫県','奈良県','和歌山県','鳥取県','島根県','岡山県','広島県','山口県','徳島県','香川県','愛媛県','高知県','福岡県','佐賀県','長崎県','熊本県','大分県','宮崎県','鹿児島県','沖縄県'))
 );
+create index profiles_prefecture_idx on profiles (prefecture);
+create index profiles_topics_idx on profiles using gin (topics);
 
 -- 契約の状態。決済会社からの通知を受けたサーバーだけが書く
 create table subscriptions (
@@ -396,6 +399,46 @@ begin
   return talk_id;
 end $$;
 
+-- 新しくトークを始められる相手か。停止中、ブロック、前に話した人を除く
+create function is_new_partner(member uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select member <> (select auth.uid()) and public.can_see(member)
+    and not exists (select 1 from public.talks t where t.user_a = least(member, (select auth.uid())) and t.user_b = greatest(member, (select auth.uid())))
+$$;
+
+-- 都道府県と趣味でさがす。null はすべて
+create function search_members(wanted_prefecture text, wanted_topic text, max_rows integer)
+returns table (id uuid, nickname text, avatar text, photo_path text, bio text, topics text[], prefecture text)
+language sql stable security definer set search_path = '' as $$
+  select p.id, p.nickname, p.avatar, case when p.photo_approved then p.photo_path end, p.bio, p.topics, p.prefecture
+  from public.profiles p
+  where (wanted_prefecture is null or p.prefecture = wanted_prefecture)
+    and (wanted_topic is null or p.topics @> array[wanted_topic])
+    and public.is_new_partner(p.id)
+  order by p.id
+  limit least(greatest(max_rows, 1), 100)
+$$;
+
+-- さがした相手とトークを始める。回数は始めた側だけ数える
+create function start_talk_with(target uuid, wanted text) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := auth.uid();
+  used integer;
+  talk_id uuid;
+begin
+  if not public.is_verified_member() or not exists (select 1 from public.profiles where id = me)
+    or not exists (select 1 from public.profiles where id = target) or not public.is_new_partner(target) then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  insert into public.daily_usage as u (member_id, date, talks) values (me, (now() at time zone 'Asia/Tokyo')::date, 1)
+  on conflict (member_id, date) do update set talks = u.talks + 1 returning u.talks into used;
+  if used > 3 and not public.is_premium(me) then raise exception 'talk limit' using errcode = 'P0001'; end if;
+  insert into public.talks (topic, user_a, user_b) values (wanted, least(me, target), greatest(me, target)) returning id into talk_id;
+  update public.accounts set talk_count = talk_count + 1 where id = me;
+  return talk_id;
+end $$;
+
 create function leave_queue() returns void
 language sql security definer set search_path = '' as $$
   delete from public.talk_queue where member_id = (select auth.uid())
@@ -416,9 +459,9 @@ $$;
 
 -- いま話している相手のプロフィール
 create function talk_partners()
-returns table (talk_id uuid, topic text, id uuid, nickname text, avatar text, photo_path text, bio text, topics text[])
+returns table (talk_id uuid, topic text, id uuid, nickname text, avatar text, photo_path text, bio text, topics text[], prefecture text)
 language sql stable security definer set search_path = '' as $$
-  select m.id, m.topic, p.id, p.nickname, p.avatar, case when p.photo_approved then p.photo_path end, p.bio, p.topics
+  select m.id, m.topic, p.id, p.nickname, p.avatar, case when p.photo_approved then p.photo_path end, p.bio, p.topics, p.prefecture
   from public.talks m
   join public.profiles p on p.id = case when m.user_a = (select auth.uid()) then m.user_b else m.user_a end
   join public.accounts a on a.id = p.id
@@ -506,14 +549,14 @@ alter table ad_daily_stats enable row level security;
 -- 既定の権限をいったん外し、必要なものだけ与える
 revoke all on all tables in schema public from anon, authenticated;
 revoke execute on all functions in schema public from public, anon, authenticated;
-grant execute on function is_admin, is_verified_member, plain_text, has_contact, has_solicitation, can_see, list_threads, thread_photo, thread_authors, review_thread_photo, post_photos, review_post_photo, pending_photos, can_chat, start_talk, leave_queue, end_talk, mark_read, talk_partners, review_photo, withdraw, record_ad_event to authenticated;
+grant execute on function is_admin, is_verified_member, plain_text, has_contact, has_solicitation, can_see, list_threads, thread_photo, thread_authors, review_thread_photo, post_photos, review_post_photo, pending_photos, can_chat, start_talk, search_members, start_talk_with, leave_queue, end_talk, mark_read, talk_partners, review_photo, withdraw, record_ad_event to authenticated;
 
 grant select on accounts, profiles, talk_queue, talks, messages, blocks, subscriptions, daily_usage, favorites, reports, ads, ad_daily_stats to authenticated;
 -- 許可前の写真の場所が漏れないよう、threads と posts の photo_path は直接読ませない
 grant select (id, thread_id, author_id, body, created_at) on posts to authenticated;
 grant select (id, topic, title, body, author_id, reply_count, created_at, last_at) on threads to authenticated;
 grant update (status) on accounts to authenticated;
-grant insert (id, nickname, avatar, photo_path, bio, topics), update (nickname, avatar, photo_path, bio, topics) on profiles to authenticated;
+grant insert (id, nickname, avatar, photo_path, bio, topics, prefecture), update (nickname, avatar, photo_path, bio, topics, prefecture) on profiles to authenticated;
 grant insert (talk_id, sender_id, body) on messages to authenticated;
 grant insert (from_id, to_id), delete on blocks to authenticated;
 grant insert (topic, title, body, photo_path, author_id), delete on threads to authenticated;

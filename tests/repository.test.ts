@@ -6,7 +6,7 @@ import { createSeedMembers } from "@/lib/seed/members";
 import type { ProfileInput } from "@/lib/types";
 
 const NOW = new Date("2026-12-21T03:00:00Z");
-const PROFILE: ProfileInput = { nickname: "テスト", avatar: "cat", photo: null, bio: "", topics: ["movie", "travel"] };
+const PROFILE: ProfileInput = { nickname: "テスト", avatar: "cat", photo: null, bio: "", topics: ["movie", "travel"], prefecture: null };
 
 class MemoryStorage {
   data = new Map<string, string>();
@@ -42,10 +42,10 @@ async function pair() {
 }
 
 describe("架空会員", () => {
-  it("毎回同じ内容で、性別・年齢・地域・写真を持たない", () => {
+  it("毎回同じ内容で、性別・年齢・写真を持たない", () => {
     const members = createSeedMembers(1000);
     expect(createSeedMembers(50)).toEqual(members.slice(0, 50));
-    expect(Object.keys(members[0]!).sort()).toEqual(["avatar", "bio", "createdAt", "id", "nickname", "topics"]);
+    expect(Object.keys(members[0]!).sort()).toEqual(["avatar", "bio", "createdAt", "id", "nickname", "prefecture", "topics"]);
   });
 });
 
@@ -117,7 +117,7 @@ describe("トーク", () => {
       const { talk } = await repo.startTalk("movie");
       const detail = (await repo.getTalk(talk.id))!;
       expect(detail.partner.topics).toContain("movie");
-      expect(Object.keys(detail.partner).sort()).toEqual(["avatar", "bio", "id", "nickname", "photo", "topics"]);
+      expect(Object.keys(detail.partner).sort()).toEqual(["avatar", "bio", "id", "nickname", "photo", "prefecture", "topics"]);
       expect(detail.messages[0]?.body).toBe(TOPICS.movie.opener);
       expect(met).not.toContain(detail.partner.id);
       met.add(detail.partner.id);
@@ -177,6 +177,48 @@ describe("トーク", () => {
     const shown: (string | null)[] = [];
     for (let i = 0; i < 7; i++) shown.push((await repo.startTalk("food")).ad?.id ?? null);
     expect(shown).toEqual([null, null, "ad-4", null, null, "ad-5", null]);
+  });
+});
+
+describe("相手をさがす", () => {
+  const ALL = { prefecture: null, topic: null, limit: 1000 } as const;
+
+  it("都道府県と趣味の両方に合う人だけが出て、渡すのは公開してよい情報だけ", async () => {
+    await login("demo-a");
+    const { rows, total } = await repo.searchMembers({ prefecture: "大阪府", topic: "music", limit: 1000 });
+    expect(total).toBeGreaterThan(0);
+    expect(rows.every((m) => m.prefecture === "大阪府" && m.topics.includes("music"))).toBe(true);
+    expect(Object.keys(rows[0]!).sort()).toEqual(["avatar", "bio", "id", "nickname", "photo", "prefecture", "topics"]);
+    expect((await repo.searchMembers({ ...ALL, limit: 5 })).rows).toHaveLength(5);
+    const everyone = (await repo.searchMembers(ALL)).rows.map((m) => m.id);
+    expect(everyone).toContain("demo-b");
+    for (const id of ["demo-a", "admin", "seed-12"]) expect(everyone).not.toContain(id);
+  });
+
+  it("選んだ人と始められ、同じ人・自分・ブロックした人とは始められず、回数の上限も同じ", async () => {
+    await login("demo-a");
+    const { talk } = await repo.startTalkWith("demo-b", "music");
+    expect((await repo.getTalk(talk.id))!.partner.id).toBe("demo-b");
+    await repo.block("seed-1");
+    for (const id of ["demo-b", "demo-a", "seed-1", "admin", "だれでもない"]) await expect(repo.startTalkWith(id, "music"), id).rejects.toThrow("始められません");
+    expect((await repo.searchMembers(ALL)).rows.map((m) => m.id)).not.toContain("seed-1");
+    await repo.startTalkWith("seed-2", "music");
+    await repo.startTalk("food");
+    await expect(repo.startTalkWith("seed-3", "music")).rejects.toThrow("1日3人まで");
+  });
+
+  it("都道府県は任意で、選んだ人だけが都道府県でさがせる", async () => {
+    await expect(repo.searchMembers(ALL)).rejects.toThrow("ログイン");
+    const id = await register("hana");
+    await expect(repo.saveProfile({ ...PROFILE, prefecture: "明るい町" as never })).rejects.toThrow("都道府県");
+    const found = async () => {
+      await login("demo-a");
+      return (await repo.searchMembers({ ...ALL, prefecture: "沖縄県" })).rows.some((m) => m.id === id);
+    };
+    expect(await found()).toBe(false);
+    await login("hana");
+    await repo.saveProfile({ ...PROFILE, prefecture: "沖縄県" });
+    expect(await found()).toBe(true);
   });
 });
 

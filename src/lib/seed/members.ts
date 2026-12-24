@@ -1,4 +1,4 @@
-import { AVATAR_IDS, TOPIC_IDS, type AvatarId, type TopicId } from "../constants";
+import { AVATAR_IDS, PREFECTURES, TOPIC_IDS, type AvatarId, type Prefecture, type TopicId } from "../constants";
 import { hash, seededRandom } from "../hash";
 
 /** すべて架空の成人会員。実在の人物とは関係ありません。 */
@@ -8,6 +8,7 @@ export interface SeedMember {
   avatar: AvatarId;
   bio: string;
   topics: TopicId[];
+  prefecture: Prefecture | null;
   createdAt: string;
 }
 
@@ -30,6 +31,8 @@ export function createSeedMembers(total = SEED_MEMBER_COUNT): SeedMember[] {
       avatar: pick(AVATAR_IDS, random),
       bio: pick(BIOS, random),
       topics: [...TOPIC_IDS].sort((a, b) => hash(`${i}${a}`) - hash(`${i}${b}`)).slice(0, 2 + Math.floor(random() * 3)),
+      // 任意の項目なので、5人に1人は選んでいないことにする
+      prefecture: random() < 0.2 ? null : pick(PREFECTURES, random),
       createdAt: joined.toISOString(),
     };
   });

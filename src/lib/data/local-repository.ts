@@ -1,6 +1,6 @@
 import { adPerformance, isAdRunning, isTalkAdDue, revenueReport } from "../ads";
 import {
-  AVATARS, FREE_PHOTOS_PER_DAY, FREE_TALKS_PER_DAY, DEMO_EMAIL_DOMAIN, DEMO_PASSWORD, MAX_BIO, MAX_MESSAGE, MAX_NICKNAME, MAX_THREADS_PER_DAY, MAX_THREAD_TITLE, MAX_TOPICS, MIN_AGE,
+  AVATARS, PREFECTURES, FREE_PHOTOS_PER_DAY, FREE_TALKS_PER_DAY, DEMO_EMAIL_DOMAIN, DEMO_PASSWORD, MAX_BIO, MAX_MESSAGE, MAX_NICKNAME, MAX_THREADS_PER_DAY, MAX_THREAD_TITLE, MAX_TOPICS, MIN_AGE,
   TALKS_PER_AD, TOPICS, isTopic, type TopicId,
 } from "../constants";
 import { findContact, findSplitPhone, isSolicitation } from "../contact-guard";
@@ -16,7 +16,7 @@ import type {
   PendingPhoto, Post, PostRef, PublicProfile, Report, ReportReason, ReportView, Talk, TalkDetail, TalkSummary, Thread, ThreadDetail,
   ThreadInput, ThreadSort, ThreadSummary,
 } from "../types";
-import { AppError, type AdminOverview, type KoiroRepository, type MemberQuery, type SignUpInput, type StartedTalk } from "./repository";
+import { AppError, type AdminOverview, type KoiroRepository, type MemberQuery, type MemberSearch, type SignUpInput, type StartedTalk } from "./repository";
 
 export const STORAGE_KEY = "koiro-demo-v5";
 const PAGE_SIZE = 20;
@@ -74,7 +74,7 @@ function demoAccount(id: string, patch: Partial<Account>): Account {
   return {
     id, email: `${id}@${DEMO_EMAIL_DOMAIN}`, role: "member", status: "active",
     birthdate: "1996-05-10", ageVerifiedAt: "2026-11-01T00:00:00.000Z", createdAt: "2026-11-01T00:00:00.000Z",
-    nickname: "", avatar: null, photo: null, photoApproved: false, bio: "", topics: [], talkCount: 0,
+    nickname: "", avatar: null, photo: null, photoApproved: false, bio: "", topics: [], prefecture: null, talkCount: 0,
     ...patch,
   };
 }
@@ -199,7 +199,7 @@ export class LocalRepository implements KoiroRepository {
   private profileOf(db: Db, id: string): PublicProfile | null {
     const m = this.seedById.get(id) ?? db.accounts.find((a) => a.id === id && a.role === "member");
     if (!m) return null;
-    return { id: m.id, nickname: m.nickname, avatar: m.avatar ?? "cloud", photo: "photo" in m && m.photoApproved ? m.photo : null, bio: m.bio, topics: m.topics };
+    return { id: m.id, nickname: m.nickname, avatar: m.avatar ?? "cloud", photo: "photo" in m && m.photoApproved ? m.photo : null, bio: m.bio, topics: m.topics, prefecture: m.prefecture ?? null };
   }
 
   private statusOf(db: Db, id: string): MemberStatus {
@@ -282,11 +282,12 @@ export class LocalRepository implements KoiroRepository {
     if (bio.length > MAX_BIO) throw new AppError(`ひとことは${MAX_BIO}文字以内で入力してください。`);
     rejectContact(findContact(bio));
     if (input.topics.length > MAX_TOPICS || !input.topics.every(isTopic)) throw new AppError(`好きな話題は${MAX_TOPICS}個まで選べます。`);
+    if (input.prefecture && !PREFECTURES.includes(input.prefecture)) throw new AppError("都道府県を選び直してください。");
     this.write((db) => {
       const me = this.accountOf(db);
       if (!me.ageVerifiedAt) throw new AppError("先に年齢確認を完了してください。");
       if (input.photo !== me.photo) me.photoApproved = false;
-      Object.assign(me, { nickname, bio, avatar: input.avatar, photo: input.photo, topics: input.topics });
+      Object.assign(me, { nickname, bio, avatar: input.avatar, photo: input.photo, topics: input.topics, prefecture: input.prefecture });
     });
   }
 
@@ -357,24 +358,45 @@ export class LocalRepository implements KoiroRepository {
     await new Promise((resolve) => setTimeout(resolve, this.replyDelayMs));
     return this.write((db) => {
       const me = this.memberOf(db);
-      const met = new Set(db.talks.filter((t) => t.memberIds.includes(me.id)).map((t) => partnerId(t, me.id)));
-      const canTalk = (m: { id: string; topics: TopicId[] }) =>
-        m.id !== me.id && m.topics.includes(topic) && !met.has(m.id) && !this.isBlocked(db, me.id, m.id) && this.statusOf(db, m.id) === "active";
-      const seeds = this.seeds.filter(canTalk);
-      const partner = seeds.length
-        ? seeds[hash(`${me.id}-${me.talkCount}`) % seeds.length]
-        : db.accounts.find((a) => a.role === "member" && a.ageVerifiedAt && a.avatar && canTalk(a));
+      const partners = this.newPartners(db, me).filter((m) => m.topics.includes(topic));
+      const seeds = partners.filter((m) => this.seedById.has(m.id));
+      const partner = seeds.length ? seeds[hash(`${me.id}-${me.talkCount}`) % seeds.length] : partners[0];
       if (!partner) throw new AppError("いまこの話題で話せる人がいません。別の話題を選んでください。");
+      return this.openNewTalk(db, me, partner.id, topic);
+    });
+  }
 
-      this.useQuota(me, "talks");
-      const at = this.now().toISOString();
-      const talk: Talk = { id: newId(), topic, memberIds: [me.id, partner.id], createdAt: at, closedAt: null, lastReadAt: {} };
-      db.talks.push(talk);
-      me.talkCount += 1;
-      if (this.seedById.has(partner.id)) db.messages.push({ id: newId(), talkId: talk.id, senderId: partner.id, body: TOPICS[topic].opener, at });
-      const ads = this.runningAds(db, "talk");
-      const ad = isTalkAdDue(me.talkCount) ? (ads[(me.talkCount / TALKS_PER_AD - 1) % ads.length] ?? null) : null;
-      return { talk, ad };
+  /** これから話せる会員。本人、前に話した人、ブロックした・された人、停止中の人を除く */
+  private newPartners(db: Db, me: Account) {
+    const met = new Set(db.talks.filter((t) => t.memberIds.includes(me.id)).map((t) => partnerId(t, me.id)));
+    const members = db.accounts.filter((a) => a.role === "member" && a.ageVerifiedAt && a.avatar);
+    return [...members, ...this.seeds].filter((m) => m.id !== me.id && !met.has(m.id) && !this.isBlocked(db, me.id, m.id) && this.statusOf(db, m.id) === "active");
+  }
+
+  private openNewTalk(db: Db, me: Account, partner: string, topic: TopicId): StartedTalk {
+    this.useQuota(me, "talks");
+    const at = this.now().toISOString();
+    const talk: Talk = { id: newId(), topic, memberIds: [me.id, partner], createdAt: at, closedAt: null, lastReadAt: {} };
+    db.talks.push(talk);
+    me.talkCount += 1;
+    if (this.seedById.has(partner)) db.messages.push({ id: newId(), talkId: talk.id, senderId: partner, body: TOPICS[topic].opener, at });
+    const ads = this.runningAds(db, "talk");
+    const ad = isTalkAdDue(me.talkCount) ? (ads[(me.talkCount / TALKS_PER_AD - 1) % ads.length] ?? null) : null;
+    return { talk, ad };
+  }
+
+  async searchMembers({ prefecture, topic, limit }: MemberSearch) {
+    const db = this.read();
+    const found = this.newPartners(db, this.memberOf(db)).filter((m) => (!prefecture || m.prefecture === prefecture) && (!topic || m.topics.includes(topic)));
+    return { rows: found.slice(0, limit).flatMap((m) => this.profileOf(db, m.id) ?? []), total: found.length };
+  }
+
+  async startTalkWith(memberId: string, topic: TopicId) {
+    if (!isTopic(topic)) throw new AppError("話題を選んでください。");
+    return this.write((db) => {
+      const me = this.memberOf(db);
+      if (!this.newPartners(db, me).some((m) => m.id === memberId)) throw new AppError("この人とは新しいトークを始められません。");
+      return this.openNewTalk(db, me, memberId, topic);
     });
   }
 

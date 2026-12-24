@@ -8,10 +8,11 @@ import type { Account, ProfileInput } from "@/lib/types";
 import { errorMessage } from "@/lib/use-query";
 import { Avatar } from "./avatar";
 import { PhotoButton } from "./photo-button";
+import { PrefectureSelect } from "./prefecture-select";
 import { Button, ErrorText, Field } from "./ui";
 
 export function ProfileForm({ me, submitLabel, onSaved }: { me: Account; submitLabel: string; onSaved: () => void }) {
-  const [form, setForm] = useState<ProfileInput>({ nickname: me.nickname, avatar: me.avatar, photo: me.photo ?? null, bio: me.bio, topics: me.topics });
+  const [form, setForm] = useState<ProfileInput>({ nickname: me.nickname, avatar: me.avatar, photo: me.photo ?? null, bio: me.bio, topics: me.topics, prefecture: me.prefecture ?? null });
   const [error, setError] = useState("");
   const set = (patch: Partial<ProfileInput>) => setForm((prev) => ({ ...prev, ...patch }));
   const toggle = (topic: TopicId) => {
@@ -50,8 +51,9 @@ export function ProfileForm({ me, submitLabel, onSaved }: { me: Account; submitL
       </fieldset>
       <Field label="ニックネーム" hint="本名や連絡先は入力しないでください。"><input className="field" value={form.nickname} maxLength={MAX_NICKNAME} required onChange={(e) => set({ nickname: e.target.value })} /></Field>
       <Field label="ひとこと（任意）" hint={`${form.bio.length} / ${MAX_BIO}文字`}><textarea className="field h-auto py-3 leading-relaxed" rows={2} maxLength={MAX_BIO} value={form.bio} placeholder="例：のんびり返します" onChange={(e) => set({ bio: e.target.value })} /></Field>
+      <Field label="都道府県（任意）" hint="選ぶと、ほかの会員に見え、「相手をさがす」でも使われます。"><PrefectureSelect value={form.prefecture} emptyLabel="選ばない" onChange={(prefecture) => set({ prefecture })} /></Field>
       <fieldset>
-        <legend className="mb-2 text-sm font-bold">好きな話題（{form.topics.length} / {MAX_TOPICS}）</legend>
+        <legend className="mb-2 text-sm font-bold">趣味・好きな話題（{form.topics.length} / {MAX_TOPICS}）</legend>
         <div className="flex flex-wrap gap-2">
           {TOPIC_IDS.map((id) => {
             const on = form.topics.includes(id);

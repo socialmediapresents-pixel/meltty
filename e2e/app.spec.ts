@@ -150,7 +150,7 @@ test("会員は管理画面を開けず、画面は横にはみ出さない", as
   await login(page, "会員A");
   await page.goto("/admin");
   await expect(page).toHaveURL(/topics/);
-  for (const path of ["/topics", "/board", "/board/thread-1", "/talks", "/me", "/me/edit", "/premium", "/chat/talk-a", "/legal"]) {
+  for (const path of ["/topics", "/topics/search", "/board", "/board/thread-1", "/talks", "/me", "/me/edit", "/premium", "/chat/talk-a", "/legal"]) {
     await page.goto(path);
     await expect(page.getByRole("status", { name: "読み込み中" })).toHaveCount(0);
     await noOverflow();
@@ -327,4 +327,29 @@ test("上限に達するとプランを案内し、申し込むと続けられ�
   await page.getByRole("button", { name: "解約する" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "解約する" }).click();
   await expect(page.getByTestId("plan-status")).toContainText("解約済みです");
+});
+
+test("都道府県と趣味で相手をさがして話せる。性別ではさがせない", async ({ page }) => {
+  await login(page, "会員A");
+  await page.getByRole("link", { name: /相手をさがす/ }).click();
+  await expect(page.getByTestId("member")).toHaveCount(20);
+  await expect(page.getByRole("combobox")).toHaveCount(2);
+  await expect(page.getByText("性別")).toHaveCount(0);
+  await page.getByLabel("都道府県").selectOption("東京都");
+  await page.getByLabel("趣味").selectOption("音楽");
+  await expect(page.getByRole("status")).toHaveText(/^\d人$/);
+  const first = page.getByTestId("member").first();
+  await expect(first).toContainText("東京都");
+  await expect(first).toContainText("音楽");
+  await first.click();
+  await page.getByRole("button", { name: "この人と話す" }).click();
+  await expect(page).toHaveURL(/chat/);
+  await expect(page.getByText("今日は何を聴きましたか？")).toBeVisible();
+
+  await page.goto("/me/edit");
+  await page.getByLabel("都道府県（任意）").selectOption("沖縄県");
+  await page.getByRole("button", { name: "保存" }).click();
+  await expect(page).toHaveURL(/me$/);
+  await page.goto("/me/edit");
+  await expect(page.getByLabel("都道府県（任意）")).toHaveValue("沖縄県");
 });

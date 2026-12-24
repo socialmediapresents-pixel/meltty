@@ -1,9 +1,9 @@
-import type { AvatarId, TopicId } from "./constants";
+import type { AvatarId, Prefecture, TopicId } from "./constants";
 import type { PhotoKind } from "./photo-file";
 
 export type MemberStatus = "active" | "suspended";
 
-/** 他の会員に見せてよい情報だけ。性別・年齢・地域は聞かないか、見せない。 */
+/** 他の会員に見せてよい情報だけ。性別は聞かず、年齢は見せない。地域は本人が選んだ都道府県だけ。 */
 export interface PublicProfile {
   id: string;
   nickname: string;
@@ -12,6 +12,8 @@ export interface PublicProfile {
   photo: string | null;
   bio: string;
   topics: TopicId[];
+  /** 任意。選んでいなければ null */
+  prefecture: Prefecture | null;
 }
 
 export interface ProfileInput {
@@ -22,6 +24,8 @@ export interface ProfileInput {
   photo: string | null;
   bio: string;
   topics: TopicId[];
+  /** 任意。選んでいなければ null */
+  prefecture: Prefecture | null;
 }
 
 export interface Account extends ProfileInput {

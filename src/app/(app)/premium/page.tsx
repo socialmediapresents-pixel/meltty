@@ -58,7 +58,7 @@ export default function PremiumPage() {
           <thead><tr className="text-left"><th className="pb-2"><span className="sr-only">内容</span></th><th className="pb-2 font-normal text-ink-soft">無料</th><th className="pb-2 text-violet">プレミアム</th></tr></thead>
           <tbody>{ROWS.map(([label, free, premium]) => <tr key={label} className="border-t border-line"><th className="py-3.5 pr-2 text-left font-normal">{label}</th><td className="py-3.5 pr-2 text-ink-soft">{free}</td><td className="py-3.5 font-bold"><Check aria-hidden className="mr-1 inline size-4 text-violet" />{premium}</td></tr>)}</tbody>
         </table>
-        <p className="mt-3 text-xs leading-relaxed text-ink-soft">プレミアムでも、相手を選ぶことや、連絡先を送ることはできません。広告は表示されます。</p>
+        <p className="mt-3 text-xs leading-relaxed text-ink-soft">プレミアムでも、連絡先を送ることはできません。広告は表示されます。</p>
         <div className="mt-6">
           {!plan.premium ? <Button className="w-full" onClick={() => setSheet("join")}>申し込み内容を確認する</Button>
             : plan.cancelled ? <Button className="w-full" onClick={() => run(() => getRepository().startPremium())}>解約を取り消す</Button>

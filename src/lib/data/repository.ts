@@ -1,5 +1,5 @@
 import type { AdPerformance, RevenueReport } from "../ads";
-import type { TopicId } from "../constants";
+import type { Prefecture, TopicId } from "../constants";
 import type { PhotoKind } from "../photo-file";
 import type { PlanStatus } from "../plan";
 import type {
@@ -20,6 +20,13 @@ export interface StartedTalk {
   talk: Talk;
   /** トークへ進む前に見せる広告。出さない回は null */
   ad: Ad | null;
+}
+
+export interface MemberSearch {
+  /** null はすべて */
+  prefecture: Prefecture | null;
+  topic: TopicId | null;
+  limit: number;
 }
 
 export interface MemberQuery {
@@ -61,8 +68,12 @@ export interface KoiroRepository {
   startPremium(): Promise<void>;
   cancelPremium(): Promise<void>;
 
-  /** 話題だけを選び、相手はアプリが決める。会員が相手を探したり選んだりする手段は用意しない */
+  /** 話題だけを選び、相手はアプリが決める */
   startTalk(topic: TopicId): Promise<StartedTalk>;
+  /** 都道府県と趣味でさがす。性別や年齢ではさがせない。前に話した人は出ない */
+  searchMembers(query: MemberSearch): Promise<{ rows: PublicProfile[]; total: number }>;
+  /** さがした相手とトークを始める */
+  startTalkWith(memberId: string, topic: TopicId): Promise<StartedTalk>;
   endTalk(talkId: string): Promise<void>;
   listTalks(): Promise<TalkSummary[]>;
   getTalk(talkId: string): Promise<TalkDetail | null>;
