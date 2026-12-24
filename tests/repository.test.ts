@@ -174,6 +174,70 @@ describe("トーク", () => {
   });
 });
 
+describe("掲示板", () => {
+  const input = { topic: "food" as const, title: "好きなおにぎりの具", body: "教えてください" };
+  const titles = async (sort: "popular" | "newest" | "favorite", text = "") => (await repo.listThreads(sort, text)).map((t) => t.thread.title);
+
+  it("並べ替え、検索、お気に入りができる", async () => {
+    await login("demo-a");
+    const counts = (await repo.listThreads("popular", "")).map((t) => t.replies);
+    expect(counts).toEqual([...counts].sort((a, b) => b - a));
+    const id = await repo.createThread(input);
+    expect((await titles("newest"))[0]).toBe(input.title);
+    expect(await titles("newest", "おにぎりの具")).toEqual([input.title]);
+    await repo.toggleFavorite(id);
+    expect(await titles("favorite")).toEqual([input.title]);
+    await repo.toggleFavorite(id);
+    expect(await titles("favorite")).toEqual([]);
+  });
+
+  it("募集と連絡先は書けず、1日に作れる数に上限がある", async () => {
+    await login("demo-a");
+    await expect(repo.createThread({ ...input, title: "彼女募集" })).rejects.toThrow("募集");
+    await expect(repo.createThread({ ...input, body: "LINEで話そう" })).rejects.toThrow("禁止用語");
+    await expect(repo.addPost("thread-1", "090-1234-5678")).rejects.toThrow("連絡先");
+    for (let i = 0; i < 5; i++) await repo.createThread(input);
+    await expect(repo.createThread(input)).rejects.toThrow("1日5個まで");
+  });
+
+  it("自分の投稿だけを消せる。スレッドを消すと返信も消える", async () => {
+    await login("demo-a");
+    const id = await repo.createThread(input);
+    await login("demo-b");
+    await repo.addPost(id, "梅です");
+    await expect(repo.deletePost({ threadId: id, postId: null })).rejects.toThrow("自分の投稿");
+    const postId = (await repo.getThread(id))!.posts[0]!.post.id;
+    await login("demo-a");
+    await expect(repo.deletePost({ threadId: id, postId })).rejects.toThrow("自分の投稿");
+    await repo.deletePost({ threadId: id, postId: null });
+    expect(await repo.getThread(id)).toBeNull();
+    expect([...storage.data.values()].join()).not.toContain("梅です");
+  });
+
+  it("ブロックすると互いの投稿が見えず、返信もできない", async () => {
+    await login("demo-a");
+    const id = await repo.createThread(input);
+    await repo.block("demo-b");
+    await login("demo-b");
+    expect(await repo.getThread(id)).toBeNull();
+    await expect(repo.addPost(id, "a")).rejects.toThrow("見られません");
+  });
+
+  it("通報された投稿だけを、管理者が消せる", async () => {
+    await login("demo-a");
+    const { post, author } = (await repo.getThread("thread-1"))!.posts[0]!;
+    const ref = { threadId: "thread-1", postId: post.id };
+    await expect(repo.report("seed-1", "other", "", ref)).rejects.toThrow("見つかりません");
+    await repo.report(author.id, "dating", "", ref);
+    await login("admin");
+    const report = (await repo.listReports()).find((r) => r.post)!;
+    expect(report.post!.quote).toBe(post.body);
+    await repo.resolveReport(report.id, "removed");
+    await login("demo-a");
+    expect((await repo.getThread("thread-1"))!.posts.map((p) => p.post.id)).not.toContain(post.id);
+  });
+});
+
 describe("通報・ブロック・退会", () => {
   it("ブロックすると双方のトークが終わり、解除しても戻らない", async () => {
     const { ken, talkId } = await pair();
@@ -212,6 +276,9 @@ describe("通報・ブロック・退会", () => {
     const { talk } = await repo.startTalk("movie");
     const target = (await repo.getTalk(talk.id))!.partner.id;
     await repo.sendMessage(talk.id, "こんにちは");
+    await repo.createThread({ topic: "chat", title: "消えるはず", body: "a" });
+    await repo.addPost("thread-1", "これも消える");
+    await repo.toggleFavorite("thread-1");
     await repo.report(target, "other", "");
     await repo.block(target);
     await repo.withdraw();

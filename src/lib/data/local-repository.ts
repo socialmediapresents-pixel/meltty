@@ -1,21 +1,23 @@
 import { adPerformance, isAdRunning, isTalkAdDue, revenueReport } from "../ads";
 import {
-  AVATARS, DEMO_EMAIL_DOMAIN, DEMO_PASSWORD, MAX_BIO, MAX_MESSAGE, MAX_NICKNAME, MAX_TOPICS, MIN_AGE,
+  AVATARS, DEMO_EMAIL_DOMAIN, DEMO_PASSWORD, MAX_BIO, MAX_MESSAGE, MAX_NICKNAME, MAX_THREADS_PER_DAY, MAX_THREAD_TITLE, MAX_TOPICS, MIN_AGE,
   TALKS_PER_AD, TOPICS, isTopic, type TopicId,
 } from "../constants";
-import { findContact, findSplitPhone } from "../contact-guard";
+import { findContact, findSplitPhone, isSolicitation } from "../contact-guard";
 import { ageOn, dateKey, isDateKey } from "../date";
 import { hash } from "../hash";
 import { isPhotoData } from "../photo-file";
 import { createSeedAds, createSeedStats } from "../seed/ads";
+import { createSeedBoard } from "../seed/board";
 import { createSeedMembers, type SeedMember } from "../seed/members";
 import type {
   Account, Ad, AdDailyStat, AdInput, AdPlacement, Block, MemberRow, MemberStatus, Message, ProfileInput,
-  PublicProfile, Report, ReportReason, ReportView, Talk, TalkDetail, TalkSummary,
+  Post, PostRef, PublicProfile, Report, ReportReason, ReportView, Talk, TalkDetail, TalkSummary, Thread, ThreadDetail,
+  ThreadInput, ThreadSort, ThreadSummary,
 } from "../types";
 import { AppError, type AdminOverview, type KoiroRepository, type MemberQuery, type SignUpInput, type StartedTalk } from "./repository";
 
-export const STORAGE_KEY = "koiro-demo-v4";
+export const STORAGE_KEY = "koiro-demo-v5";
 const PAGE_SIZE = 20;
 
 interface Db {
@@ -25,6 +27,8 @@ interface Db {
   suspendedSeedIds: string[];
   talks: Talk[];
   messages: Message[];
+  threads: Thread[];
+  posts: Post[];
   blocks: Block[];
   reports: Report[];
   ads: Ad[];
@@ -50,6 +54,19 @@ function rejectContact(found: string | null) {
   if (found) throw new AppError(found === "禁止用語"
     ? "「LINE」「連絡先」などの禁止用語は送れません。連絡先の交換はできません。"
     : `連絡先は送れません（${found}と判断しました）。Koiroの中だけでお話しください。`);
+}
+
+function checkBoardText(text: string) {
+  rejectContact(findContact(text));
+  if (isSolicitation(text)) throw new AppError("恋人や会う相手の募集と、18歳未満と分かる内容は書けません。");
+}
+
+function removePost(db: Db, { threadId, postId }: PostRef) {
+  if (postId) db.posts = db.posts.filter((p) => p.id !== postId);
+  else {
+    db.threads = db.threads.filter((t) => t.id !== threadId);
+    db.posts = db.posts.filter((p) => p.threadId !== threadId);
+  }
 }
 
 function demoAccount(id: string, patch: Partial<Account>): Account {
@@ -80,6 +97,7 @@ function createDb(now: Date): Db {
       { id: "message-a", talkId: "talk-a", senderId: "seed-12", body: TOPICS.movie.opener, at: at(120) },
       { id: "message-b", talkId: "talk-b", senderId: "seed-13", body: TOPICS.book.opener, at: at(120) },
     ],
+    ...createSeedBoard(now),
     blocks: [],
     reports: [
       { id: "report-1", reporterId: "seed-20", targetId: "seed-41", reason: "money", detail: "投資の話を何度も持ちかけられました。（ダミーの通報です）", at: at(300), status: "open" },
@@ -282,6 +300,9 @@ export class LocalRepository implements KoiroRepository {
       db.talks = db.talks.filter((t) => !closed.has(t.id));
       db.messages = db.messages.filter((m) => !closed.has(m.talkId));
       db.blocks = db.blocks.filter((b) => !mine(b));
+      for (const t of db.threads.filter((x) => x.authorId === me.id)) removePost(db, { threadId: t.id, postId: null });
+      db.posts = db.posts.filter((p) => p.authorId !== me.id);
+      for (const t of db.threads) t.favoritedBy = t.favoritedBy.filter((id) => id !== me.id);
       db.reports = db.reports.filter((r) => r.reporterId !== me.id && r.targetId !== me.id);
       db.sessionId = null;
     });
@@ -386,13 +407,128 @@ export class LocalRepository implements KoiroRepository {
     });
   }
 
+  // ---- 掲示板 ----
+
+  /** 利用停止の人と、ブロックした・された人の投稿は出さない */
+  private canSee(db: Db, me: Account, authorId: string) {
+    return this.statusOf(db, authorId) === "active" && !this.isBlocked(db, me.id, authorId);
+  }
+
+  private threadView(db: Db, me: Account, thread: Thread): ThreadDetail | null {
+    const author = this.profileOf(db, thread.authorId);
+    if (!author || !this.canSee(db, me, author.id)) return null;
+    const posts = db.posts.filter((p) => p.threadId === thread.id && this.canSee(db, me, p.authorId)).flatMap((post) => {
+      const by = this.profileOf(db, post.authorId);
+      return by ? [{ post, author: by, mine: post.authorId === me.id }] : [];
+    });
+    return {
+      thread, author, posts, replies: posts.length, lastAt: posts.at(-1)?.post.at ?? thread.createdAt,
+      favorite: thread.favoritedBy.includes(me.id), mine: author.id === me.id,
+    };
+  }
+
+  async listThreads(sort: ThreadSort, text: string): Promise<ThreadSummary[]> {
+    const db = this.read();
+    const me = this.memberOf(db);
+    const needle = text.trim().toLowerCase();
+    return db.threads
+      .filter((t) => !needle || [t.title, t.body, TOPICS[t.topic].label].some((v) => v.toLowerCase().includes(needle)))
+      .flatMap((t) => this.threadView(db, me, t) ?? [])
+      .filter((t) => sort !== "favorite" || t.favorite)
+      .sort((a, b) => (sort === "popular" ? b.replies - a.replies : 0) || b.thread.createdAt.localeCompare(a.thread.createdAt));
+  }
+
+  async getThread(threadId: string): Promise<ThreadDetail | null> {
+    const db = this.read();
+    const me = this.memberOf(db);
+    const thread = db.threads.find((t) => t.id === threadId);
+    return thread ? this.threadView(db, me, thread) : null;
+  }
+
+  private visibleThread(db: Db, me: Account, threadId: string): Thread {
+    const thread = db.threads.find((t) => t.id === threadId);
+    if (!thread || !this.canSee(db, me, thread.authorId)) throw new AppError("このスレッドは見られません。");
+    return thread;
+  }
+
+  async createThread(input: ThreadInput) {
+    const title = input.title.trim();
+    const body = input.body.trim();
+    if (!isTopic(input.topic)) throw new AppError("話題を選んでください。");
+    if (!title || title.length > MAX_THREAD_TITLE) throw new AppError(`題名は1〜${MAX_THREAD_TITLE}文字で入力してください。`);
+    if (!body || body.length > MAX_MESSAGE) throw new AppError(`本文は1〜${MAX_MESSAGE}文字で入力してください。`);
+    checkBoardText(title);
+    checkBoardText(body);
+    const thread = this.write((db) => {
+      const me = this.memberOf(db);
+      const today = dateKey(this.now());
+      if (db.threads.filter((t) => t.authorId === me.id && dateKey(new Date(t.createdAt)) === today).length >= MAX_THREADS_PER_DAY) {
+        throw new AppError(`スレッドを作れるのは1日${MAX_THREADS_PER_DAY}個までです。`);
+      }
+      const created: Thread = { id: newId(), topic: input.topic, title, body, authorId: me.id, createdAt: this.now().toISOString(), favoritedBy: [] };
+      db.threads.push(created);
+      return created;
+    });
+    setTimeout(() => this.autoPost(thread), this.replyDelayMs);
+    return thread.id;
+  }
+
+  /** 新しいスレッドには、架空会員が1人だけ返信する */
+  private autoPost(thread: Thread) {
+    const db = this.read();
+    const author = this.seeds.find((m) => m.topics.includes(thread.topic) && this.statusOf(db, m.id) === "active" && !this.isBlocked(db, m.id, thread.authorId));
+    if (!author || !db.threads.some((t) => t.id === thread.id)) return;
+    this.write((next) => void next.posts.push({ id: newId(), threadId: thread.id, authorId: author.id, body: "いいスレッドですね。みなさんの話も読みたいです。", at: this.now().toISOString() }));
+  }
+
+  async addPost(threadId: string, body: string) {
+    const text = body.trim();
+    if (!text) return;
+    if (text.length > MAX_MESSAGE) throw new AppError(`返信は${MAX_MESSAGE}文字以内で入力してください。`);
+    checkBoardText(text);
+    this.write((db) => {
+      const me = this.memberOf(db);
+      this.visibleThread(db, me, threadId);
+      rejectContact(findSplitPhone(db.posts.filter((p) => p.threadId === threadId && p.authorId === me.id).map((p) => p.body), text));
+      db.posts.push({ id: newId(), threadId, authorId: me.id, body: text, at: this.now().toISOString() });
+    });
+  }
+
+  /** 投稿の作者と文章 */
+  private postOf(db: Db, { threadId, postId }: PostRef) {
+    const thread = db.threads.find((t) => t.id === threadId);
+    if (!thread) return null;
+    if (!postId) return { authorId: thread.authorId, text: `${thread.title}\n${thread.body}` };
+    const post = db.posts.find((p) => p.id === postId && p.threadId === threadId);
+    return post ? { authorId: post.authorId, text: post.body } : null;
+  }
+
+  async deletePost(ref: PostRef) {
+    this.write((db) => {
+      const me = this.memberOf(db);
+      if (this.postOf(db, ref)?.authorId !== me.id) throw new AppError("自分の投稿だけを消せます。");
+      removePost(db, ref);
+    });
+  }
+
+  async toggleFavorite(threadId: string) {
+    this.write((db) => {
+      const me = this.memberOf(db);
+      const thread = this.visibleThread(db, me, threadId);
+      thread.favoritedBy = thread.favoritedBy.includes(me.id) ? thread.favoritedBy.filter((id) => id !== me.id) : [...thread.favoritedBy, me.id];
+    });
+  }
+
   // ---- 安全 ----
 
-  async report(targetId: string, reason: ReportReason, detail: string) {
+  async report(targetId: string, reason: ReportReason, detail: string, ref?: PostRef) {
     this.write((db) => {
       const me = this.memberOf(db);
       if (!this.profileOf(db, targetId) || targetId === me.id) throw new AppError("通報の対象が見つかりません。");
-      db.reports.push({ id: newId(), reporterId: me.id, targetId, reason, detail: detail.trim().slice(0, 500), at: this.now().toISOString(), status: "open" });
+      const target = ref && this.postOf(db, ref);
+      if (ref && target?.authorId !== targetId) throw new AppError("通報の対象が見つかりません。");
+      const post = ref && target ? { post: { ...ref, quote: target.text } } : {};
+      db.reports.push({ ...post, id: newId(), reporterId: me.id, targetId, reason, detail: detail.trim().slice(0, 500), at: this.now().toISOString(), status: "open" });
     });
   }
 
@@ -534,12 +670,14 @@ export class LocalRepository implements KoiroRepository {
       .sort((a, b) => Number(b.status === "open") - Number(a.status === "open") || b.at.localeCompare(a.at));
   }
 
-  async resolveReport(reportId: string, result: "suspended" | "dismissed") {
+  async resolveReport(reportId: string, result: "suspended" | "removed" | "dismissed") {
     this.write((db) => {
       this.requireAdmin(db);
       const report = db.reports.find((r) => r.id === reportId);
       if (!report) throw new AppError("通報が見つかりません。");
+      if (result === "removed" && !report.post) throw new AppError("消す投稿がありません。");
       report.status = result;
+      if (report.post && result !== "dismissed") removePost(db, report.post);
       if (result === "suspended") this.applyStatus(db, report.targetId, "suspended");
     });
   }

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { CONTACTS, HARMLESS } from "./contact-samples";
+import { BOARD_OK, CONTACTS, HARMLESS, SOLICITATIONS } from "./contact-samples";
 
 /** 将来の Supabase 用 SQL を、組み込みの PostgreSQL で実際に動かして確かめる */
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -40,7 +40,7 @@ beforeAll(async () => {
     from accounts where id not in ('${HANA}', '${KEN}', '${TARO}', '${MINOR}', '${ADMIN}');
     analyze;
   `);
-});
+}, 60_000); // 5万人分の登録で、連絡先の判定が10万回動くため
 afterAll(() => db.close());
 
 describe("Supabase 用スキーマ", () => {
@@ -99,6 +99,36 @@ describe("Supabase 用スキーマ", () => {
     expect(await as(TARO, "select * from talk_partners()")).toHaveLength(1);
     await as(TARO, "select end_talk($1)", [talk_id]);
     await expect(as(TARO, "insert into messages (talk_id, sender_id, body) values ($1, $2, 'a')", [talk_id, TARO])).rejects.toThrow();
+  });
+
+  it("掲示板：募集や連絡先は書けず、他人の投稿は消せず、ブロックした人の投稿は見えない", async () => {
+    const create = async (who: string, title: string, author = who) => (await as<{ id: string }>(who, "insert into threads (topic, title, body, author_id) values ('chat', $1, 'どうぞ', $2) returning id", [title, author]))[0]!.id;
+    for (const title of [...SOLICITATIONS, "LINE教えて"]) await expect(create(TARO, title), title).rejects.toThrow("check constraint");
+    await expect(create(TARO, "なりすまし", HANA)).rejects.toThrow();
+    await expect(create(MINOR, "こんにちは")).rejects.toThrow();
+    const ids: string[] = [];
+    for (const title of BOARD_OK) ids.push(await create(TARO, title));
+    await expect(create(TARO, "6個目")).rejects.toThrow("too many");
+
+    const post = (who: string, body: string) => as(who, "insert into posts (thread_id, author_id, body) values ($1, $2, $3)", [ids[0], who, body]);
+    await post(KEN, "いいですね");
+    await post(TARO, "ありがとう");
+    await expect(post(KEN, "090-1234-5678")).rejects.toThrow("check constraint");
+    await as(KEN, "insert into favorites (member_id, thread_id) values ($1, $2)", [KEN, ids[1]]);
+    expect((await as(KEN, "select * from list_threads('popular')"))[0]).toMatchObject({ id: ids[0], reply_count: 2 });
+    expect(await as(KEN, "select * from list_threads('favorite')")).toHaveLength(1);
+    expect(await as(KEN, "select * from list_threads('newest', '猫')")).toHaveLength(1);
+    expect(await as(KEN, "select * from thread_authors($1)", [ids[0]])).toHaveLength(2);
+    expect(await as(MINOR, "select * from list_threads('newest')")).toHaveLength(0);
+
+    await as(KEN, "delete from threads");
+    await as(KEN, "delete from posts");
+    expect((await as(TARO, "select * from list_threads('popular')"))[0]).toMatchObject({ reply_count: 1 });
+    await as(KEN, "insert into blocks (from_id, to_id) values ($1, $2)", [KEN, TARO]);
+    expect(await as(KEN, "select * from threads")).toHaveLength(0);
+    await expect(post(KEN, "見えないはず")).rejects.toThrow();
+    await as(ADMIN, "delete from threads where id = $1", [ids[0]]);
+    expect(await as(TARO, "select * from threads")).toHaveLength(BOARD_OK.length - 1);
   });
 
   it("年齢確認前の人は何もできず、自分で確認済みにもできない", async () => {

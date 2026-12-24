@@ -42,3 +42,12 @@ export function formatTime(iso: string): string {
 export function formatDate(iso: string): string {
   return new Intl.DateTimeFormat("ja-JP", { timeZone: JST, year: "numeric", month: "numeric", day: "numeric" }).format(new Date(iso));
 }
+
+/** 「たった今」「5分前」「3時間前」「2日前」の形にする */
+export function formatAgo(iso: string, now: Date): string {
+  const minutes = Math.floor((now.getTime() - new Date(iso).getTime()) / 60_000);
+  if (minutes < 1) return "たった今";
+  if (minutes < 60) return `${minutes}分前`;
+  if (minutes < 1440) return `${Math.floor(minutes / 60)}時間前`;
+  return `${Math.floor(minutes / 1440)}日前`;
+}

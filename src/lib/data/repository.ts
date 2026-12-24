@@ -2,7 +2,7 @@ import type { AdPerformance, RevenueReport } from "../ads";
 import type { TopicId } from "../constants";
 import type {
   Account, Ad, AdInput, AdPlacement, MemberRow, MemberStatus, ProfileInput, PublicProfile,
-  ReportReason, ReportView, Talk, TalkDetail, TalkSummary,
+  PostRef, ReportReason, ReportView, Talk, TalkDetail, TalkSummary, ThreadDetail, ThreadInput, ThreadSort, ThreadSummary,
 } from "../types";
 
 /** 画面にそのまま表示できる日本語メッセージを持つエラー */
@@ -62,7 +62,16 @@ export interface KoiroRepository {
   sendMessage(talkId: string, body: string): Promise<void>;
   markRead(talkId: string): Promise<void>;
 
-  report(targetId: string, reason: ReportReason, detail: string): Promise<void>;
+  /** 掲示板。会員全員が読み書きする。投稿者と1対1のトークを始める手段は用意しない */
+  listThreads(sort: ThreadSort, text: string): Promise<ThreadSummary[]>;
+  getThread(threadId: string): Promise<ThreadDetail | null>;
+  createThread(input: ThreadInput): Promise<string>;
+  addPost(threadId: string, body: string): Promise<void>;
+  /** 自分の投稿だけを消せる。スレッドを消すと返信も消える */
+  deletePost(ref: PostRef): Promise<void>;
+  toggleFavorite(threadId: string): Promise<void>;
+
+  report(targetId: string, reason: ReportReason, detail: string, post?: PostRef): Promise<void>;
   block(targetId: string): Promise<void>;
   unblock(targetId: string): Promise<void>;
   listBlocked(): Promise<PublicProfile[]>;
@@ -77,7 +86,7 @@ export interface KoiroRepository {
   /** 写真を許可するか、消す */
   reviewPhoto(memberId: string, approve: boolean): Promise<void>;
   listReports(): Promise<ReportView[]>;
-  resolveReport(reportId: string, result: "suspended" | "dismissed"): Promise<void>;
+  resolveReport(reportId: string, result: "suspended" | "removed" | "dismissed"): Promise<void>;
   listAds(): Promise<AdPerformance[]>;
   saveAd(input: AdInput, adId?: string): Promise<void>;
   setAdStatus(adId: string, status: Ad["status"]): Promise<void>;

@@ -97,7 +97,7 @@ test("3回目のトークの前に広告が1枚出て、表示とクリックが
   await expect(ad).toBeVisible({ timeout: 6000 });
   const today = () =>
     page.evaluate(() => {
-      const db = JSON.parse(localStorage.getItem("koiro-demo-v4")!);
+      const db = JSON.parse(localStorage.getItem("koiro-demo-v5")!);
       return (db.adStats as { adId: string; impressions: number; clicks: number }[]).filter((s) => s.adId === "ad-4").at(-1)!;
     });
   await expect.poll(async () => (await today()).impressions).toBe(1);
@@ -150,11 +150,11 @@ test("会員は管理画面を開けず、画面は横にはみ出さない", as
   await login(page, "会員A");
   await page.goto("/admin");
   await expect(page).toHaveURL(/topics/);
-  for (const path of ["/topics", "/talks", "/me", "/me/edit", "/chat/talk-a", "/legal"]) {
+  for (const path of ["/topics", "/board", "/board/thread-1", "/talks", "/me", "/me/edit", "/chat/talk-a", "/legal"]) {
     await page.goto(path);
     await expect(page.getByRole("status", { name: "読み込み中" })).toHaveCount(0);
     await noOverflow();
-    await expect(page.getByTestId("banner-ad")).toHaveCount(path.startsWith("/chat") || path === "/legal" ? 0 : 1);
+    await expect(page.getByTestId("banner-ad")).toHaveCount(path.startsWith("/chat") || path.startsWith("/board/") || path === "/legal" ? 0 : 1);
   }
   await page.goto("/me");
   await page.getByRole("button", { name: "ログアウト" }).click();
@@ -187,4 +187,51 @@ test("アイコンに写真を選ぶと確認中になり、管理画面で許�
   await page.goto("/me");
   await expect(page.getByRole("img", { name: "写真のアイコン" })).toBeVisible();
   await expect(page.getByText("写真は確認中")).toHaveCount(0);
+});
+
+test("掲示板でスレッドを作り、返信、お気に入り、検索、削除ができる。募集は書けない", async ({ page }) => {
+  await login(page, "会員A");
+  await page.getByRole("link", { name: "掲示板" }).click();
+  await page.getByRole("button", { name: "スレッドを作る" }).click();
+  await page.getByLabel("題名").fill("彼女募集");
+  await page.getByLabel("本文").fill("気軽にどうぞ");
+  await page.getByRole("button", { name: "作る", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "募集" })).toBeVisible();
+  await page.getByLabel("題名").fill("好きなおにぎりの具は？");
+  await page.getByRole("button", { name: "作る", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "好きなおにぎりの具は？" })).toBeVisible();
+  await expect(page.getByTestId("post")).toHaveCount(2, { timeout: 6000 });
+  await page.getByLabel("返信").fill("私は梅です");
+  await page.getByRole("button", { name: "送信" }).click();
+  await expect(page.getByTestId("post")).toHaveCount(3);
+  await page.getByRole("button", { name: "お気に入り" }).click();
+  await page.getByRole("link", { name: "戻る" }).click();
+  await page.getByRole("button", { name: "お気に入り", exact: true }).first().click();
+  await expect(page.getByTestId("thread")).toHaveCount(1);
+  await page.getByRole("button", { name: "新着順" }).click();
+  await page.getByRole("button", { name: "掲示板をさがす" }).click();
+  await page.getByLabel("さがす言葉").fill("おにぎり");
+  await page.getByTestId("thread").filter({ hasText: "好きなおにぎり" }).getByRole("link").click();
+  await page.getByRole("button", { name: "この投稿を消す" }).first().click();
+  await page.getByRole("button", { name: "消す", exact: true }).click();
+  await expect(page).toHaveURL(/board$/);
+  await expect(page.getByText("好きなおにぎりの具は？")).toHaveCount(0);
+});
+
+test("掲示板の投稿を通報すると、管理者がその投稿だけを消せる", async ({ page }) => {
+  await login(page, "会員A");
+  await page.goto("/board/thread-1");
+  await page.getByRole("button", { name: "この投稿を通報・ブロック" }).nth(1).click();
+  await page.getByRole("button", { name: /通報する/ }).click();
+  await page.getByLabel("その他").check();
+  await page.getByRole("button", { name: "通報する" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "閉じる" }).last().click();
+  await page.goto("/me");
+  await page.getByRole("button", { name: "ログアウト" }).click();
+  await expect(page).toHaveURL(/login/);
+  await login(page, "管理者");
+  await page.goto("/admin/reports");
+  await expect(page.getByText("豚汁とおにぎりです。")).toBeVisible();
+  await page.getByRole("button", { name: "投稿だけを消す" }).click();
+  await expect(page.getByText("投稿を消しました")).toBeVisible();
 });

@@ -5,7 +5,7 @@
 --   * トークの相手決め・広告集計は security definer の関数だけが書き込む
 
 create type account_status as enum ('active', 'suspended');
-create type report_status as enum ('open', 'suspended', 'dismissed');
+create type report_status as enum ('open', 'suspended', 'removed', 'dismissed');
 create type ad_placement as enum ('banner', 'talk', 'sponsor');
 
 create table accounts (
@@ -20,10 +20,22 @@ create table accounts (
   check (age_verified_at is null or birthdate is not null)
 );
 
+-- 飾り文字を普通の文字に直し、下線などの重ね記号を取り除く
+create function plain_text(body text) returns text
+language sql immutable set search_path = '' as $$
+  select lower(regexp_replace(normalize(body, NFKC), '[\u0300-\u036f\u20d0-\u20ff]', '', 'g'))
+$$;
+
+-- 掲示板で、交際や会う相手の募集か、18歳未満と分かる投稿か
+create function has_solicitation(body text) returns boolean
+language sql immutable set search_path = '' as $$
+  select public.plain_text(body) ~ '(彼氏|彼女|恋人|セフレ).{0,4}(募集|ほしい|欲しい|なって)|セフレ|(パパ|ママ)活|援交|ワンナイト|出会い(目的|募集|希望|を?(探|求))|出会いたい|(会える|会いたい)人|マッチング|個チャ|(^|[^a-z])(jk|jc)(?![a-z])|女子高生|(高校生|中学生|小学生|未成年)(です|だけど|でも)'
+$$;
+
 -- 連絡先らしい内容か（src/lib/contact-guard.ts と同じ考え方の、サーバー側の最後の確認）
 create function has_contact(body text) returns boolean
 language sql immutable set search_path = '' as $$
-  with t as (select lower(normalize(body, NFKC)) as plain),
+  with t as (select public.plain_text(body) as plain),
   n as (select plain, translate(plain, '〇零一二三四五六七八九', '00123456789') as digits from t)
   select
     digits ~ '(^|[^0-9])(\+?81|0)([[:space:]\-‐-―ー−().・_/]*[0-9]){9,10}(?![[:space:]\-‐-―ー−().・_/]*[0-9])'
@@ -89,6 +101,38 @@ create table blocks (
 );
 create index blocks_to_idx on blocks (to_id);
 
+-- 掲示板。返信の数と最後の時刻は、並べ替えのためトリガーで数えておく
+create table threads (
+  id uuid primary key default gen_random_uuid(),
+  topic text not null check (char_length(topic) between 1 and 20),
+  title text not null check (char_length(btrim(title)) between 1 and 40 and not has_contact(title) and not has_solicitation(title)),
+  body text not null check (char_length(btrim(body)) between 1 and 500 and not has_contact(body) and not has_solicitation(body)),
+  author_id uuid not null references accounts (id) on delete cascade,
+  reply_count integer not null default 0,
+  created_at timestamptz not null default now(),
+  last_at timestamptz not null default now()
+);
+create index threads_popular_idx on threads (reply_count desc, created_at desc);
+create index threads_newest_idx on threads (created_at desc);
+create index threads_author_idx on threads (author_id, created_at);
+
+create table posts (
+  id bigint generated always as identity primary key,
+  thread_id uuid not null references threads (id) on delete cascade,
+  author_id uuid not null references accounts (id) on delete cascade,
+  body text not null check (char_length(btrim(body)) between 1 and 500 and not has_contact(body) and not has_solicitation(body)),
+  created_at timestamptz not null default now()
+);
+create index posts_thread_idx on posts (thread_id, id);
+create index posts_author_idx on posts (author_id);
+
+create table favorites (
+  member_id uuid not null references accounts (id) on delete cascade,
+  thread_id uuid not null references threads (id) on delete cascade,
+  primary key (member_id, thread_id)
+);
+create index favorites_thread_idx on favorites (thread_id);
+
 -- 通報者が退会しても記録は残す
 create table reports (
   id uuid primary key default gen_random_uuid(),
@@ -96,12 +140,18 @@ create table reports (
   target_id uuid references accounts (id) on delete set null,
   reason text not null check (reason in ('dating', 'contact', 'money', 'harassment', 'sexual', 'underage', 'other')),
   detail text not null default '' check (char_length(detail) <= 500),
+  -- 掲示板の投稿への通報。quote は通報した時点の文章
+  thread_id uuid references threads (id) on delete set null,
+  post_id bigint references posts (id) on delete set null,
+  quote text check (char_length(quote) <= 600),
   status report_status not null default 'open',
   created_at timestamptz not null default now()
 );
 create index reports_status_idx on reports (status, created_at desc);
 create index reports_reporter_idx on reports (reporter_id);
 create index reports_target_idx on reports (target_id);
+create index reports_thread_idx on reports (thread_id);
+create index reports_post_idx on reports (post_id);
 
 create table ads (
   id uuid primary key default gen_random_uuid(),
@@ -154,7 +204,64 @@ language sql stable security definer set search_path = '' as $$
   )
 $$;
 
+-- その人の投稿を見てよいか（利用中で、互いにブロックしていない）
+create function can_see(author uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select public.is_verified_member()
+    and exists (select 1 from public.accounts where id = author and status = 'active')
+    and not exists (select 1 from public.blocks b where (b.from_id = (select auth.uid()) and b.to_id = author) or (b.from_id = author and b.to_id = (select auth.uid())))
+$$;
+
 -- ---- 会員の操作 ----
+
+-- 掲示板の一覧。sort は popular / newest / favorite
+create function list_threads(sort text, search text default '', batch integer default 30)
+returns table (id uuid, topic text, title text, reply_count integer, last_at timestamptz, created_at timestamptz, favorite boolean)
+language sql stable security definer set search_path = '' as $$
+  select t.id, t.topic, t.title, t.reply_count, t.last_at, t.created_at, f.member_id is not null
+  from public.threads t
+  left join public.favorites f on f.thread_id = t.id and f.member_id = (select auth.uid())
+  where (sort <> 'favorite' or f.member_id is not null)
+    and (search = '' or strpos(lower(t.title || ' ' || t.body), lower(search)) > 0)
+    and public.can_see(t.author_id)
+  order by case when sort = 'popular' then t.reply_count end desc nulls last, t.created_at desc
+  limit least(greatest(batch, 1), 50)
+$$;
+
+-- スレッドを書いた人と返信した人の、表示してよい情報
+create function thread_authors(target_thread uuid)
+returns table (id uuid, nickname text, avatar text, photo_path text)
+language sql stable security definer set search_path = '' as $$
+  select p.id, p.nickname, p.avatar, case when p.photo_approved then p.photo_path end
+  from public.profiles p
+  where p.id in (select author_id from public.threads where threads.id = target_thread union select author_id from public.posts where thread_id = target_thread)
+    and public.can_see(p.id)
+$$;
+
+create function count_replies() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if tg_op = 'INSERT' then
+    update public.threads set reply_count = reply_count + 1, last_at = new.created_at where id = new.thread_id;
+  else
+    update public.threads set reply_count = reply_count - 1 where id = old.thread_id;
+  end if;
+  return null;
+end $$;
+create trigger posts_count after insert or delete on posts for each row execute function count_replies();
+
+create function limit_threads() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform pg_advisory_xact_lock(hashtextextended(new.author_id::text, 1));
+  if (select count(*) from public.threads where author_id = new.author_id
+      and created_at >= date_trunc('day', now() at time zone 'Asia/Tokyo') at time zone 'Asia/Tokyo') >= 5 then
+    raise exception 'too many threads today' using errcode = 'P0001';
+  end if;
+  return new;
+end $$;
+create trigger threads_limit before insert on threads for each row execute function limit_threads();
+
 
 -- 話題を選んで待つ。話せる人がいればトークの id を返し、いなければ待ち行列に入って null を返す。
 -- 相手は待っている順に決まり、会員が選ぶことはできない
@@ -292,6 +399,9 @@ alter table talk_queue enable row level security;
 alter table talks enable row level security;
 alter table messages enable row level security;
 alter table blocks enable row level security;
+alter table threads enable row level security;
+alter table posts enable row level security;
+alter table favorites enable row level security;
 alter table reports enable row level security;
 alter table ads enable row level security;
 alter table ad_daily_stats enable row level security;
@@ -299,14 +409,17 @@ alter table ad_daily_stats enable row level security;
 -- 既定の権限をいったん外し、必要なものだけ与える
 revoke all on all tables in schema public from anon, authenticated;
 revoke execute on all functions in schema public from public, anon, authenticated;
-grant execute on function is_admin, is_verified_member, has_contact, can_chat, start_talk, leave_queue, end_talk, mark_read, talk_partners, review_photo, withdraw, record_ad_event to authenticated;
+grant execute on function is_admin, is_verified_member, plain_text, has_contact, has_solicitation, can_see, list_threads, thread_authors, can_chat, start_talk, leave_queue, end_talk, mark_read, talk_partners, review_photo, withdraw, record_ad_event to authenticated;
 
-grant select on accounts, profiles, talk_queue, talks, messages, blocks, reports, ads, ad_daily_stats to authenticated;
+grant select on accounts, profiles, talk_queue, talks, messages, blocks, threads, posts, favorites, reports, ads, ad_daily_stats to authenticated;
 grant update (status) on accounts to authenticated;
 grant insert (id, nickname, avatar, photo_path, bio, topics), update (nickname, avatar, photo_path, bio, topics) on profiles to authenticated;
 grant insert (talk_id, sender_id, body) on messages to authenticated;
 grant insert (from_id, to_id), delete on blocks to authenticated;
-grant insert (reporter_id, target_id, reason, detail), update (status) on reports to authenticated;
+grant insert (topic, title, body, author_id), delete on threads to authenticated;
+grant insert (thread_id, author_id, body), delete on posts to authenticated;
+grant insert (member_id, thread_id), delete on favorites to authenticated;
+grant insert (reporter_id, target_id, reason, detail, thread_id, post_id, quote), update (status) on reports to authenticated;
 grant insert, update on ads to authenticated;
 
 create policy accounts_read on accounts for select to authenticated using (id = (select auth.uid()) or (select is_admin()));
@@ -326,6 +439,18 @@ create policy messages_send on messages for insert to authenticated with check (
 create policy blocks_read on blocks for select to authenticated using (from_id = (select auth.uid()));
 create policy blocks_insert on blocks for insert to authenticated with check (from_id = (select auth.uid()));
 create policy blocks_delete on blocks for delete to authenticated using (from_id = (select auth.uid()));
+
+create policy threads_read on threads for select to authenticated using (can_see(author_id) or (select is_admin()));
+create policy threads_insert on threads for insert to authenticated with check (author_id = (select auth.uid()) and (select is_verified_member()));
+create policy threads_delete on threads for delete to authenticated using ((author_id = (select auth.uid()) and (select is_verified_member())) or (select is_admin()));
+
+create policy posts_read on posts for select to authenticated using ((can_see(author_id) and exists (select 1 from threads t where t.id = thread_id)) or (select is_admin()));
+create policy posts_insert on posts for insert to authenticated with check (author_id = (select auth.uid()) and (select is_verified_member()) and exists (select 1 from threads t where t.id = thread_id));
+create policy posts_delete on posts for delete to authenticated using ((author_id = (select auth.uid()) and (select is_verified_member())) or (select is_admin()));
+
+create policy favorites_read on favorites for select to authenticated using (member_id = (select auth.uid()));
+create policy favorites_insert on favorites for insert to authenticated with check (member_id = (select auth.uid()) and exists (select 1 from threads t where t.id = thread_id));
+create policy favorites_delete on favorites for delete to authenticated using (member_id = (select auth.uid()));
 
 create policy reports_insert on reports for insert to authenticated with check (reporter_id = (select auth.uid()) and target_id <> reporter_id and (select is_verified_member()));
 create policy reports_admin_read on reports for select to authenticated using ((select is_admin()));

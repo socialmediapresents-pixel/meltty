@@ -69,6 +69,52 @@ export interface TalkDetail {
   messages: Message[];
 }
 
+export interface Thread {
+  id: string;
+  topic: TopicId;
+  title: string;
+  body: string;
+  authorId: string;
+  createdAt: string;
+  favoritedBy: string[];
+}
+
+export interface Post {
+  id: string;
+  threadId: string;
+  authorId: string;
+  body: string;
+  at: string;
+}
+
+/** 掲示板の投稿の場所。postId が null ならスレッドそのもの */
+export interface PostRef {
+  threadId: string;
+  postId: string | null;
+}
+
+export const THREAD_SORTS = { popular: "人気順", newest: "新着順", favorite: "お気に入り" } as const;
+export type ThreadSort = keyof typeof THREAD_SORTS;
+
+export interface ThreadInput {
+  topic: TopicId;
+  title: string;
+  body: string;
+}
+
+export interface ThreadSummary {
+  thread: Thread;
+  author: PublicProfile;
+  replies: number;
+  lastAt: string;
+  favorite: boolean;
+  mine: boolean;
+}
+
+export interface ThreadDetail extends ThreadSummary {
+  posts: { post: Post; author: PublicProfile; mine: boolean }[];
+}
+
 export const REPORT_REASONS = {
   dating: "出会い目的・会う約束の誘い",
   contact: "連絡先を聞く・送る",
@@ -87,7 +133,9 @@ export interface Report {
   reason: ReportReason;
   detail: string;
   at: string;
-  status: "open" | "suspended" | "dismissed";
+  /** 掲示板の投稿への通報だけが持つ。quote は通報した時点の文章 */
+  post?: PostRef & { quote: string };
+  status: "open" | "suspended" | "removed" | "dismissed";
 }
 
 export interface ReportView extends Report {

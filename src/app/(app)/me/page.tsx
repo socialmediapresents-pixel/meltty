@@ -41,7 +41,7 @@ export default function MyPage() {
       {leaving && (
         <Sheet title="退会しますか？" onClose={() => setLeaving(false)}>
           <div className="space-y-4">
-            <p className="text-sm leading-relaxed">プロフィールとトークがすべて削除されます。元に戻すことはできません。</p>
+            <p className="text-sm leading-relaxed">プロフィール、トーク、掲示板の投稿がすべて削除されます。元に戻すことはできません。</p>
             <label className="flex min-h-11 items-center gap-3 text-sm"><input type="checkbox" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} className="size-5 accent-violet" />削除されることを確認しました</label>
             <ErrorText>{error}</ErrorText>
             <Button variant="danger" disabled={!understood} className="w-full" onClick={() => getRepository().withdraw().catch((e) => setError(errorMessage(e)))}>退会する</Button>

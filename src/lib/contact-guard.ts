@@ -16,7 +16,13 @@ const BANNED = new RegExp([
   "(^|[^a-z])(id|アカウント|垢)(を|の)?(交換|教え)",
 ].join("|"));
 
-const normalize = (text: string) => text.normalize("NFKC").toLowerCase();
+/** 飾り文字を普通の文字に直し、下線などの重ね記号を取り除く */
+const normalize = (text: string) => text.normalize("NFKC").replace(/[\u0300-\u036f\u20d0-\u20ff]/g, "").toLowerCase();
+
+const SOLICIT = /(彼氏|彼女|恋人|セフレ).{0,4}(募集|ほしい|欲しい|なって)|セフレ|(パパ|ママ)活|援交|ワンナイト|出会い(目的|募集|希望|を?(探|求))|出会いたい|(会える|会いたい)人|マッチング|個チャ|(^|[^a-z])(jk|jc)(?![a-z])|女子高生|(高校生|中学生|小学生|未成年)(です|だけど|でも)/;
+
+/** 掲示板で、交際や会う相手の募集か、18歳未満と分かる投稿か */
+export const isSolicitation = (text: string) => SOLICIT.test(normalize(text));
 const KANJI = "〇一二三四五六七八九";
 const toDigits = (text: string) => normalize(text).replace(/零/g, "0").replace(/[〇一二三四五六七八九]/g, (c) => String(KANJI.indexOf(c)));
 const ONLY_DIGITS = new RegExp(`^${SEP}([0-9]${SEP})+$`);

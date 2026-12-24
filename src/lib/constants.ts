@@ -7,6 +7,8 @@ export const MAX_BIO = 60;
 export const MAX_NICKNAME = 12;
 export const MAX_MESSAGE = 500;
 export const MAX_TOPICS = 5;
+export const MAX_THREAD_TITLE = 40;
+export const MAX_THREADS_PER_DAY = 5;
 
 /** 試作品の全アカウント共通。本物のパスワードは扱わない。 */
 export const DEMO_PASSWORD = "demo1234";

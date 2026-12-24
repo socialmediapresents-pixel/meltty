@@ -1,6 +1,6 @@
 "use client";
 
-import { LayoutGrid, MessageCircle, UserRound } from "lucide-react";
+import { LayoutGrid, Newspaper, MessageCircle, UserRound } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
@@ -11,6 +11,7 @@ import { useQuery } from "@/lib/use-query";
 
 const TABS = [
   { href: "/topics", label: "話題", icon: LayoutGrid },
+  { href: "/board", label: "掲示板", icon: Newspaper },
   { href: "/talks", label: "トーク", icon: MessageCircle },
   { href: "/me", label: "マイページ", icon: UserRound },
 ];
@@ -26,8 +27,8 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
   }, [target, allowed, router]);
 
   if (!allowed) return <Screen><Loading /></Screen>;
-  // チャットは入力欄と広告の押し間違いを防ぐため、バナーを出さない
-  const chatting = path.startsWith("/chat/");
+  // チャットとスレッドは入力欄と広告の押し間違いを防ぐため、バナーを出さない
+  const chatting = path.startsWith("/chat/") || path.startsWith("/board/");
   return (
     <Screen>
       <main className="flex min-h-0 flex-1 flex-col">{children}</main>
@@ -40,7 +41,7 @@ function TabBar({ path }: { path: string }) {
   const { data: talks = [] } = useQuery((repo) => repo.listTalks());
   const unread = talks.reduce((sum, m) => sum + m.unread, 0);
   return (
-    <nav aria-label="メインメニュー" className="grid shrink-0 grid-cols-3 border-t border-line bg-white pb-[env(safe-area-inset-bottom)]">
+    <nav aria-label="メインメニュー" className="grid shrink-0 grid-cols-4 border-t border-line bg-white pb-[env(safe-area-inset-bottom)]">
       {TABS.map(({ href, label, icon: Icon }) => {
         const on = path.startsWith(href);
         return (
