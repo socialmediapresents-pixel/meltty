@@ -4,7 +4,7 @@ import Link from "next/link";
 import { RevenueChart } from "@/components/revenue-chart";
 import { Loading } from "@/components/ui";
 import { count, ctr, yen } from "@/lib/ads";
-import { MEMBER_GOAL, MEMBER_LONG_TERM_GOAL, PREMIUM_ENABLED, PREMIUM_PRICE } from "@/lib/constants";
+import { ADS_ENABLED, MEMBER_GOAL, MEMBER_LONG_TERM_GOAL, PREMIUM_ENABLED, PREMIUM_PRICE } from "@/lib/constants";
 import { useQuery } from "@/lib/use-query";
 
 const PANEL = "rounded-2xl bg-white p-5";
@@ -22,7 +22,7 @@ export default function AdminHome() {
   const tiles = [
     ["今月の新規会員", `${count(data.newThisMonth)}人`], ["続いているトーク", `${count(data.talks)}件`],
     ...(PREMIUM_ENABLED ? [["プレミアム会員", data.campaign ? "全員無料の期間中" : `${count(data.premiumMembers)}人`], ["月額の売上（手数料前）", `${yen(data.premiumMembers * PREMIUM_PRICE)} / 月`]] : []),
-    ["今月の広告表示", `${count(revenue.impressions)}回`], ["今月のクリック", `${count(revenue.clicks)}回`],
+    ...(ADS_ENABLED ? [["今月の広告表示", `${count(revenue.impressions)}回`], ["今月のクリック", `${count(revenue.clicks)}回`]] : []),
   ];
   return (
     <>
@@ -30,13 +30,13 @@ export default function AdminHome() {
       {data.openReports > 0 && <Link href="/admin/reports" className="flex min-h-12 items-center justify-between rounded-2xl bg-blush px-5 text-sm font-bold">未対応の通報が{data.openReports}件あります<span className="text-violet underline">確認する</span></Link>}
       {data.pendingPhotos > 0 && <Link href="/admin/photos" className="flex min-h-12 items-center justify-between rounded-2xl bg-blush px-5 text-sm font-bold">確認待ちの写真が{data.pendingPhotos}件あります<span className="text-violet underline">確認する</span></Link>}
       <div className="grid gap-4 md:grid-cols-2">
-        <section className={PANEL}>
+        {ADS_ENABLED && <section className={PANEL}>
           <h2 className="text-sm text-ink-soft">今月の広告収益</h2>
           <p className="mt-1 text-5xl font-bold tracking-tight" data-testid="month-revenue">{yen(revenue.total)}</p>
           <Meter value={revenue.total} goal={revenue.goal} label="月間広告収益の達成度" />
           <p className="mt-2 text-sm">目標 {yen(revenue.goal)} の{Math.floor((revenue.total / revenue.goal) * 100)}%</p>
           <p className="mt-1 text-sm text-ink-soft">月末の見込み {yen(revenue.forecast)}（{reaching ? "目標に届くペースです" : `目標まで${yen(revenue.goal - revenue.forecast)}不足`}）</p>
-        </section>
+        </section>}
         <section className={PANEL}>
           <h2 className="text-sm text-ink-soft">会員数</h2>
           <p className="mt-1 text-3xl font-bold" data-testid="member-count">{count(data.members)}人</p>
@@ -46,6 +46,7 @@ export default function AdminHome() {
         </section>
       </div>
       <dl className="grid grid-cols-2 gap-4 md:grid-cols-3">{tiles.map(([label, value]) => <div key={label} className={PANEL}><dt className="text-xs text-ink-soft">{label}</dt><dd className="mt-1 text-xl font-bold">{value}</dd></div>)}</dl>
+      {ADS_ENABLED && <>
       <section className={PANEL}><RevenueChart report={revenue} /></section>
       <section className={`${PANEL} overflow-x-auto`}>
         <h2 className="mb-3 text-sm font-bold">月ごとの収益</h2>
@@ -55,6 +56,7 @@ export default function AdminHome() {
         </table>
       </section>
       <p className="text-xs leading-relaxed text-ink-soft">過去の数値はダミーです。今日の分は、このブラウザでの操作に応じて増えます。</p>
+      </>}
     </>
   );
 }

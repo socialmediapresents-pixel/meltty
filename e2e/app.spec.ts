@@ -92,31 +92,20 @@ test("出会い目的を通報してブロックでき、トークは自分で�
   await expect(page.getByText("いま続いているトークはありません。")).toBeVisible();
 });
 
-test("3回目の申し込みで広告が1枚出て、表示とクリックが集計される", async ({ page }) => {
+test("広告は、トークを3回申し込んでも、どこにも出ない", async ({ page }) => {
   await login(page, "会員A");
-  for (let i = 0; i < 2; i++) {
-    await requestTalk(page, "ゲーム");
-    await expect(page.getByTestId("talk-ad")).toHaveCount(0);
-  }
-  await requestTalk(page, "ゲーム");
-  const ad = page.getByTestId("talk-ad");
-  await expect(ad).toBeVisible({ timeout: 6000 });
-  const today = () =>
-    page.evaluate(() => {
-      const db = JSON.parse(localStorage.getItem("koiro-demo-v5")!);
-      return (db.adStats as { adId: string; impressions: number; clicks: number }[]).filter((s) => s.adId === "ad-4").at(-1)!;
-    });
-  await expect.poll(async () => (await today()).impressions).toBe(1);
-  await ad.getByRole("link").click();
-  await expect(page.getByText("架空の企業によるダミー広告です")).toBeVisible();
-  expect((await today()).clicks).toBe(1);
+  for (let i = 0; i < 3; i++) await requestTalk(page, "ゲーム");
+  await expect(page.getByTestId("talk-ad")).toHaveCount(0);
   await page.goto("/talks");
-  await expect(page.getByRole("list", { name: "続いているトーク" }).getByRole("listitem")).toHaveCount(4);
+  await expect(page.getByRole("list", { name: "続いているトーク" }).getByRole("listitem")).not.toHaveCount(0);
+  await expect(page.getByTestId("sponsor-ad")).toHaveCount(0);
 });
 
-test("管理画面で会員の凍結、通報の対応、スポンサー広告の追加ができる", async ({ page }) => {
+test("管理画面で会員の凍結、通報の対応ができ、広告の欄は出ない", async ({ page }) => {
   await login(page, "管理者");
-  await expect(page.getByTestId("month-revenue")).toContainText("¥");
+  await expect(page.getByTestId("member-count")).toContainText("人");
+  await expect(page.getByTestId("month-revenue")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "広告", exact: true })).toHaveCount(0);
   await page.getByRole("link", { name: "会員", exact: true }).click();
   await page.getByLabel("会員をさがす").fill("seed-100");
   await expect(page.getByTestId("member-row")).toHaveCount(1);
@@ -126,13 +115,6 @@ test("管理画面で会員の凍結、通報の対応、スポンサー広告�
   await page.getByRole("link", { name: "通報", exact: true }).click();
   await page.getByRole("button", { name: "永久凍結にする" }).first().click();
   await expect(page.getByText("永久凍結にしました")).toBeVisible();
-
-  await page.getByRole("link", { name: "広告", exact: true }).click();
-  await page.getByRole("button", { name: "広告を追加" }).click();
-  await page.getByLabel("企業名").fill("架空テスト社");
-  await page.getByLabel("見出し").fill("テスト用の広告です");
-  await page.getByRole("button", { name: "保存する" }).click();
-  await expect(page.getByTestId("ad-row").filter({ hasText: "架空テスト社" })).toContainText("配信中");
 });
 
 test("退会するとトップへ戻り、同じアカウントではログインできない", async ({ page }) => {
@@ -160,13 +142,13 @@ test("会員は管理画面を開けず、画面は横にはみ出さない", as
     await page.goto(path);
     await expect(page.getByRole("status", { name: "読み込み中" })).toHaveCount(0);
     await noOverflow();
-    await expect(page.getByTestId("banner-ad")).toHaveCount(path.startsWith("/chat") || path.startsWith("/board/") || path === "/legal" ? 0 : 1);
+    await expect(page.getByTestId("banner-ad")).toHaveCount(0);
   }
   await page.goto("/me");
   await page.getByRole("button", { name: "ログアウト" }).click();
   await expect(page).toHaveURL(/login/);
   await login(page, "管理者");
-  for (const path of ["/admin", "/admin/members", "/admin/photos", "/admin/reports", "/admin/ads"]) {
+  for (const path of ["/admin", "/admin/members", "/admin/photos", "/admin/reports"]) {
     await page.goto(path);
     await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
     await noOverflow();

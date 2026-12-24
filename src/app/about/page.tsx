@@ -36,7 +36,7 @@ export default function AboutPage() {
           <h2 className="flex items-baseline justify-center gap-3 font-bold md:justify-start"><span className="text-2xl">ぜんぶ、</span><span><span className="brand-gradient bg-clip-text pr-1 text-8xl leading-none tracking-tight text-transparent">0</span><span className="text-2xl">円</span></span></h2>
           <div className="mt-6 space-y-2 text-sm leading-relaxed md:mt-0">
             <p>トークも、掲示板も、写真も、すべて無料です。カードの登録はいりません。</p>
-            <p>運営の費用は、アプリの中に表示する広告でまかないます。</p>
+            <p>広告も出しません。</p>
           </div>
         </div>
       </section>

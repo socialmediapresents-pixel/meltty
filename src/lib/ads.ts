@@ -1,14 +1,14 @@
-import { MONTHLY_REVENUE_GOAL, TALKS_PER_AD } from "./constants";
+import { ADS_ENABLED, MONTHLY_REVENUE_GOAL, TALKS_PER_AD } from "./constants";
 import { dateKey, daysInMonth, monthDays } from "./date";
 import type { Ad, AdDailyStat } from "./types";
 
 /** トークを3回始めるごとに1枚 */
 export function isTalkAdDue(talkCount: number): boolean {
-  return talkCount > 0 && talkCount % TALKS_PER_AD === 0;
+  return ADS_ENABLED && talkCount > 0 && talkCount % TALKS_PER_AD === 0;
 }
 
 export function isAdRunning(ad: Ad, today: string): boolean {
-  return ad.status === "active" && ad.startDate <= today && today <= ad.endDate;
+  return ADS_ENABLED && ad.status === "active" && ad.startDate <= today && today <= ad.endDate;
 }
 
 /** スポンサー契約料の1日分（月額 ÷ その月の日数） */
