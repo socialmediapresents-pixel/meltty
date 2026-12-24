@@ -20,6 +20,8 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="ja">
+      {/* 閲覧用のパスワードがかかった場所でも読めるように、認証つきで読ませる */}
+      <head><link rel="manifest" href="/manifest.json" crossOrigin="use-credentials" /></head>
       <body>{children}</body>
     </html>
   );

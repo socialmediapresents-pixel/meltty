@@ -1,14 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { SponsorAd } from "@/components/ads";
 import { Avatar } from "@/components/avatar";
 import { AnswerButtons, MemberSheet, useAnswer } from "@/components/member-sheet";
 import { ErrorText, Loading, PageHeader, buttonClass } from "@/components/ui";
-import { TOPICS } from "@/lib/constants";
+import { IS_DEMO, TOPICS } from "@/lib/constants";
 import { getRepository } from "@/lib/data";
 import { dateKey, formatAgo, formatDate, formatTime } from "@/lib/date";
+import { pushState } from "@/lib/push";
 import type { PublicProfile, RequestView, TalkSummary } from "@/lib/types";
 import { errorMessage, useQuery } from "@/lib/use-query";
 
@@ -18,6 +19,10 @@ export default function TalksPage() {
   const [selected, setSelected] = useState<PublicProfile | null>(null);
   const [cancelError, setCancelError] = useState("");
   const { answer, error, adSheet } = useAnswer();
+  const [canNotify, setCanNotify] = useState(false);
+  useEffect(() => {
+    if (!IS_DEMO) void pushState().then((state) => setCanNotify(state === "off" || state === "install"));
+  }, []);
   if (!talks || !requests) return <Loading />;
   const { received, sent } = requests;
   const cancel = (id: string) => getRepository().cancelRequest(id).then(() => setCancelError(""), (e) => setCancelError(errorMessage(e)));
@@ -50,6 +55,7 @@ export default function TalksPage() {
         {sent.length > 0 && (
           <section aria-label="返事を待っています">
             <h2 className="font-bold">返事を待っています</h2>
+            {canNotify && <Link href="/me/notifications" className="inline-flex min-h-11 items-center text-sm text-violet underline">返事が来たら通知で受け取る</Link>}
             <ul className="divide-y divide-line">
               {sent.map((r) => (
                 <li key={r.id} data-testid="sent" className="flex items-center gap-2 py-3">

@@ -1,0 +1,67 @@
+import { AppError, getRepository } from "./data";
+import { currentSubscription } from "./push-subscription";
+
+/** install は、iPhone でホーム画面に追加する前。denied は、端末の設定で通知が止められている */
+export type PushState = "unsupported" | "install" | "denied" | "off" | "on";
+
+const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+export async function pushState(): Promise<PushState> {
+  if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+    return isIos() && !window.matchMedia("(display-mode: standalone)").matches ? "install" : "unsupported";
+  }
+  if (Notification.permission === "denied") return "denied";
+  return Notification.permission === "granted" && (await currentSubscription()) ? "on" : "off";
+}
+
+async function save(subscription: PushSubscription) {
+  const { endpoint, keys } = subscription.toJSON();
+  if (!endpoint || !keys?.p256dh || !keys.auth) throw new AppError("この端末では、通知を受け取れませんでした。");
+  await getRepository().savePush({ endpoint, p256dh: keys.p256dh, auth: keys.auth });
+}
+
+/** 必ずボタンを押したときに呼ぶ。iPhone は、それ以外では許可の画面を出さない */
+export async function enablePush(): Promise<PushState> {
+  const permission = await Notification.requestPermission();
+  if (permission !== "granted") return permission === "denied" ? "denied" : "off";
+  const key = await getRepository().getPushKey();
+  if (!key) throw new AppError("通知は、いま準備中です。");
+  await navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" });
+  const { pushManager } = await navigator.serviceWorker.ready;
+  let subscription: PushSubscription;
+  try {
+    subscription = (await pushManager.getSubscription()) ?? await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  } catch {
+    throw new AppError("この端末では、通知を受け取れませんでした。電波の状態を確認して、もう一度お試しください。");
+  }
+  try {
+    await save(subscription);
+  } catch (e) {
+    await subscription.unsubscribe();
+    throw e;
+  }
+  return "on";
+}
+
+export async function disablePush() {
+  const subscription = await currentSubscription();
+  if (!subscription) return;
+  await getRepository().removePush(subscription.endpoint);
+  await subscription.unsubscribe();
+}
+
+/** 端末の宛先は変わることがあるので、アプリを開くたびにサーバーへ伝え直す */
+export async function syncPush() {
+  const subscription = await currentSubscription();
+  if (subscription) await save(subscription);
+}
+
+/** 受け取る部品（public/sw.js）に、いま見ている画面を答える。見ているトークの通知を鳴らさないため */
+export function answerWhere(): () => void {
+  if (!("serviceWorker" in navigator)) return () => undefined;
+  const answer = (event: MessageEvent) => {
+    if (event.data === "where") event.ports[0]?.postMessage(window.location.pathname);
+  };
+  navigator.serviceWorker.addEventListener("message", answer);
+  return () => navigator.serviceWorker.removeEventListener("message", answer);
+}

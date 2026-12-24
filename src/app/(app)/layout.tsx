@@ -7,6 +7,7 @@ import { useEffect } from "react";
 import { BannerAd } from "@/components/ads";
 import { Loading, Screen } from "@/components/ui";
 import { nextStep } from "@/lib/next-step";
+import { answerWhere, syncPush } from "@/lib/push";
 import { useQuery } from "@/lib/use-query";
 
 const TABS = [
@@ -25,6 +26,10 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
   useEffect(() => {
     if (target && !allowed) router.replace(target);
   }, [target, allowed, router]);
+  useEffect(() => {
+    if (allowed) syncPush().catch(() => undefined); // 失敗しても、次に開いたときにやり直す
+  }, [allowed]);
+  useEffect(answerWhere, []);
 
   if (!allowed) return <Screen><Loading /></Screen>;
   // チャットとスレッドは入力欄と広告の押し間違いを防ぐため、バナーを出さない

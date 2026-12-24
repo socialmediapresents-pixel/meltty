@@ -186,6 +186,27 @@ describe("本物のサーバー", () => {
     expect((await s.repo.listMembers({ text: b.id, status: "all", page: 0 })).total).toBe(0);
   });
 
+  it("通知の宛先は自分の分だけを出し入れでき、鍵と他人の宛先は見えない", async () => {
+    const [a, s] = [ok(hana), ok(staff)];
+    expect(await a.repo.getPushKey()).toMatch(/^[A-Za-z0-9_-]{87}$/);
+    const device = { endpoint: `https://fcm.googleapis.com/fcm/send/test-${run}`, p256dh: (await a.repo.getPushKey())!, auth: "A".repeat(22) };
+    const owner = async () => (await admin.from("push_subscriptions").select("member_id").eq("endpoint", device.endpoint)).data?.map((r) => r.member_id);
+    await a.repo.savePush(device);
+    await a.repo.savePush(device);
+    expect(await owner()).toEqual([a.id]);
+    for (const endpoint of ["http://127.0.0.1/x", "https://example.com/x", "https://fcm.googleapis.com.example.com/x", "https://fcm.googleapis.com@example.com/x"]) await expect(a.repo.savePush({ ...device, endpoint })).rejects.toThrow("この端末");
+    await s.repo.removePush(device.endpoint);
+    expect(await owner()).toEqual([a.id]);
+    for (const table of ["push_config", "push_subscriptions"]) expect((await a.client.from(table).select("*")).error, table).toBeTruthy();
+    for (const [name, args] of [["notify_member", { target: s.id, message: "x", path: "/" }], ["nickname_of", { member: s.id }]] as const) expect((await a.client.rpc(name, args)).error, name).toBeTruthy();
+    expect((await fetch(`${SUPABASE_URL}/functions/v1/push`, { method: "POST", body: "{}", headers: { "x-push-secret": "wrong" } })).status).toBe(401);
+    // 同じ端末で別の人がログインしたら、前の人あての通知は届かない
+    await s.repo.savePush(device);
+    expect(await owner()).toEqual([s.id]);
+    await s.repo.removePush(device.endpoint);
+    expect(await owner()).toEqual([]);
+  });
+
   it("広告を登録すると会員に出て、表示が集計される", async () => {
     const [a, s] = [ok(hana), ok(staff)];
     const [ad] = await a.repo.listRunningAds("banner");

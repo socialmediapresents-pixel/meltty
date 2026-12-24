@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, ChevronRight, Crown, FileText, LogOut, UserPen, UserX } from "lucide-react";
+import { Ban, Bell, ChevronRight, Crown, FileText, LogOut, UserPen, UserX } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { SponsorAd } from "@/components/ads";
@@ -22,6 +22,7 @@ export default function MyPage() {
   const links = [
     { href: "/me/edit", label: "プロフィールを編集", icon: UserPen },
     ...(PREMIUM_ENABLED ? [{ href: "/premium", label: "プレミアムプラン", icon: Crown }] : []),
+    ...(IS_DEMO ? [] : [{ href: "/me/notifications", label: "お知らせ通知", icon: Bell }]),
     { href: "/me/blocked", label: "ブロックした人", icon: Ban },
     { href: "/legal", label: "利用規約・プライバシー", icon: FileText },
   ];

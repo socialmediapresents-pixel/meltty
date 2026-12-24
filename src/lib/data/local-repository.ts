@@ -287,6 +287,17 @@ export class LocalRepository implements KoiroRepository {
     this.write((db) => void (db.sessionId = null));
   }
 
+  /** 試作品はサーバーがないので、通知を送れない */
+  async getPushKey() {
+    return null;
+  }
+
+  async savePush() {
+    throw new AppError("試作品では、お知らせ通知は使えません。");
+  }
+
+  async removePush() {}
+
   async verifyAge(birthdate: string) {
     checkBirthdate(birthdate, this.now());
     if (!isAdult(birthdate, this.now())) throw new AppError(UNDERAGE);

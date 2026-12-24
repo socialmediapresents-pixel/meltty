@@ -18,6 +18,12 @@ export interface SignUpInput {
   inviteCode?: string;
 }
 
+export interface PushDevice {
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+}
+
 export interface StartedTalk {
   talk: Talk;
   /** トークへ進む前に見せる広告。出さない回は null */
@@ -71,6 +77,12 @@ export interface KoiroRepository {
   verifyAge(birthdate: string): Promise<void>;
   saveProfile(input: ProfileInput): Promise<void>;
   withdraw(): Promise<void>;
+
+  /** 通知の登録に使う公開鍵。通知を使えないときは null */
+  getPushKey(): Promise<string | null>;
+  /** この端末で、お知らせ通知を受け取る。ログアウトすると外れる */
+  savePush(device: PushDevice): Promise<void>;
+  removePush(endpoint: string): Promise<void>;
 
   getPlan(): Promise<PlanStatus>;
   /** 申し込む。解約済みで期間が残っていれば、解約を取り消す。試作品では決済をしない */

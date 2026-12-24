@@ -6,11 +6,12 @@ import { OFFICIAL } from "../daily";
 import { dateKey } from "../date";
 import type { PhotoKind } from "../photo-file";
 import { LIMIT_HINT, planStatus } from "../plan";
+import { currentSubscription } from "../push-subscription";
 import type {
   Account, Ad, AdDailyStat, AdIcon, AdInput, AdPlacement, MemberRow, MemberStatus, Message, PendingPhoto, PostRef, ProfileInput, PublicProfile,
   Relation, Report, ReportReason, ReportView, RequestView, Talk, TalkSummary, Thread, ThreadDetail, ThreadInput, ThreadSort, ThreadSummary,
 } from "../types";
-import { AppError, type AdminOverview, type KoiroRepository, type MemberQuery, type MemberSearch, type SignUpInput, type StartedTalk } from "./repository";
+import { AppError, type AdminOverview, type KoiroRepository, type MemberQuery, type MemberSearch, type PushDevice, type SignUpInput, type StartedTalk } from "./repository";
 import { UNDERAGE, checkAd, checkBirthdate, checkMessage, checkNickname, checkPost, checkProfile, checkThread, rejectContact } from "./validation";
 
 const PAGE_SIZE = 20;
@@ -251,7 +252,38 @@ export class SupabaseRepository implements KoiroRepository {
     }
   }
 
+  async getPushKey() {
+    // サーバーで初めて使うときだけ、鍵ができるまで少し待つ
+    for (let i = 0; i < 5; i++) {
+      const key = await this.rpc<string | null>("push_public_key");
+      if (key) return key;
+      await new Promise((done) => setTimeout(done, 1000));
+    }
+    return null;
+  }
+
+  async savePush({ endpoint, p256dh, auth }: PushDevice) {
+    const { error } = await this.client.rpc("save_push", { device: endpoint, device_key: p256dh, device_auth: auth });
+    if (!error) return;
+    // 知らない通知サービスの端末
+    if (error.code === "23514") throw new AppError("この端末では、通知を受け取れませんでした。");
+    fail(error, "通知をオンにできませんでした。もう一度お試しください。");
+  }
+
+  async removePush(endpoint: string) {
+    await this.rpc("remove_push", { device: endpoint });
+  }
+
+  /** ログアウトした端末に、前の人あての通知が届かないようにする。電波がなくても、端末側の登録は消える */
+  private async forgetDevice() {
+    const subscription = await currentSubscription().catch(() => null);
+    if (!subscription) return;
+    await this.removePush(subscription.endpoint).catch(() => undefined);
+    await subscription.unsubscribe().catch(() => undefined);
+  }
+
   async signOut() {
+    await this.forgetDevice();
     await this.client.auth.signOut({ scope: "local" });
   }
 
@@ -300,6 +332,7 @@ export class SupabaseRepository implements KoiroRepository {
       this.check(await this.client.storage.from("photos").remove(files.map((f) => `${id}/${f.name}`)), "退会できませんでした。もう一度お試しください。");
     }
     await this.rpc("withdraw");
+    await this.forgetDevice();
     await this.client.auth.signOut({ scope: "local" });
   }
 

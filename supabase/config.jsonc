@@ -456,6 +456,8 @@
     }
   },
 
+  // 通知の送信係。データベースが合言葉つきで呼ぶので、会員のログインは確かめない
+  "functions": { "push": { "verify_jwt": false } },
   "edge_runtime": {
     "enabled": true,
     // Supported request policies: `oneshot`, `per_worker`.
