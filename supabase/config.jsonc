@@ -283,6 +283,11 @@
       // },
 
       // Uncomment to customize email template
+      // 本番では、同じ文面を Supabase の管理画面（Authentication → Emails）に入れる
+      "template": {
+        "confirmation": { "subject": "【Koiro】登録を完了してください", "content_path": "./supabase/templates/confirmation.html" },
+        "recovery": { "subject": "【Koiro】パスワードの変更", "content_path": "./supabase/templates/recovery.html" }
+      },
       // "template": {
       //   "invite": {
       //     "subject": "You have been invited",
