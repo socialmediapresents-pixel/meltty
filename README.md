@@ -159,7 +159,7 @@ npx supabase stop
 | アプリの中と同じ決まりで、試作品モードの画面をテストする | `npm run test:app` |
 | 画面を iPhone の本体側に写す（Node 24 以上） | `npx cap sync ios` |
 
-- 組み立てには Mac と Xcode が必要です。GitHub Actions（`.github/workflows/ios.yml`）が、Mac の上で組み立てと起動を確かめます。署名はせず、App Store には送りません。
+- 組み立てには Mac と Xcode が必要です。Codemagic（`codemagic.yaml`、手で始める）が、Mac の上で組み立てと起動を確かめます。GitHub Actions の Mac は割り当てられなかったので使っていません。署名はせず、App Store には送りません。
 - 個別の画面（トーク、スレッド、広告）の住所は、サイトでは `/chat/番号`、アプリでは `/chat/view?id=番号` です。リンクは必ず `src/lib/paths.ts` の `detailPath` で作ります。
 - 確認メールのリンクは `koirotalk.com` を開きます。閲覧用パスワードは外してあります。
 - 通知のテスト（`e2e-app/push.spec.ts`）は、手元の Supabase につないで `npm run build:app` をした後、`SUPABASE_SECRET_KEY` を付けて動かします。

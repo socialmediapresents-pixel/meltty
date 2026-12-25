@@ -1,0 +1,40 @@
+# iPhone アプリが組み立てられるかを、Codemagic の Mac で確かめる。署名はせず、App Store には送らない
+# 無料の時間（月250分）を使いすぎないよう、自動では動かさず、Codemagic の画面から手で始める
+workflows:
+  ios-check:
+    name: Koiro iPhone check
+    instance_type: mac_mini_m2
+    max_build_duration: 40
+    environment:
+      node: 24
+      xcode: latest # Capacitor 9 には Xcode 27 以上が要る
+      vars:
+        NEXT_TELEMETRY_DISABLED: "1"
+    scripts:
+      - name: Install
+        script: npm ci
+      # 画面の確認だけなので、本物のサーバーにはつながない試作品モードで作る
+      - name: Build web
+        script: npm run build:app:demo && npx cap sync ios
+      - name: Build iPhone app
+        script: |
+          set -o pipefail
+          xcodebuild -version
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build > xcodebuild.log 2>&1 \
+            || { grep -E "error:|BUILD FAILED" xcodebuild.log | head -40; tail -40 xcodebuild.log; exit 1; }
+          tail -3 xcodebuild.log
+      # 仮想のiPhoneで開いて、画面を撮る
+      - name: Open and take a picture
+        script: |
+          set -e
+          DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=[x for k,v in json.load(sys.stdin)['devices'].items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')]; print(d[-1]['udid'])")
+          xcrun simctl bootstatus "$DEVICE" -b
+          xcrun simctl install "$DEVICE" build/Build/Products/Release-iphonesimulator/App.app
+          xcrun simctl launch "$DEVICE" com.koirotalk.app
+          sleep 25
+          xcrun simctl io "$DEVICE" screenshot screen.png
+          xcrun simctl spawn "$DEVICE" launchctl list | grep com.koirotalk.app
+    artifacts:
+      - screen.png
+      - xcodebuild.log
